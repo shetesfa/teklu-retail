@@ -38,15 +38,18 @@ $products_query = "
         p.id,
         p.name,
         p.unit_price,
+        COALESCE(MAX(si.buy_money), p.buy_price, 0) as buy_price,
+        COALESCE(MAX(si.wholesale_price), p.wholesale_price, 0) as wholesale_price,
+        COALESCE(MAX(si.pieces_per_carton), p.pieces_per_carton, 1) as pieces_per_carton,
         COALESCE(SUM(si.current_stock), 0)  AS current_stock,
-        COALESCE(MAX(si.unit), 'pcs')        AS unit
+        COALESCE(MAX(si.unit), p.unit, 'pcs') AS unit
     FROM products p
     LEFT JOIN seller_inventory si
            ON si.item_name = p.name
           AND si.branch_id = $branch_id
     WHERE p.branch_id = $branch_id
       AND (p.is_active IS NULL OR p.is_active = 1)
-    GROUP BY p.id, p.name, p.unit_price
+    GROUP BY p.id, p.name, p.unit_price, p.buy_price, p.wholesale_price, p.pieces_per_carton, p.unit
     ORDER BY p.name
 ";
 
@@ -60,11 +63,14 @@ if (!$result) {
 $products = [];
 while ($row = mysqli_fetch_assoc($result)) {
     $products[] = [
-        'id'            => intval($row['id']),
-        'name'          => $row['name'],
-        'unit_price'    => floatval($row['unit_price']),
-        'current_stock' => floatval($row['current_stock']),
-        'unit'          => $row['unit'] ?: 'pcs',
+        'id'                => intval($row['id']),
+        'name'              => $row['name'],
+        'unit_price'        => floatval($row['unit_price']),
+        'buy_price'         => floatval($row['buy_price']),
+        'wholesale_price'   => floatval($row['wholesale_price']),
+        'pieces_per_carton' => floatval($row['pieces_per_carton'] ?: 1),
+        'current_stock'     => floatval($row['current_stock']),
+        'unit'              => $row['unit'] ?: 'pcs',
     ];
 }
 

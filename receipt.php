@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 session_start();
 require_once 'config.php';
 
@@ -166,7 +166,7 @@ mysqli_close($conn);
 <body>
     <div class="receipt-container">
         <div class="receipt-header">
-            <div class="title">አሌልቱ የእንስሳት ተዋጽኦ</div>
+            <div class="title">አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
             <div class="subtitle">Animal Products Supplier</div>
             <div class="address">Addis Ababa, Ethiopia</div>
             <div class="address">Phone: +251 996089048</div>

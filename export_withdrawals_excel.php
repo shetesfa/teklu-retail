@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 session_start();
 require_once 'config.php';
 
@@ -115,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     $sheet->getStyle([1, $row])->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
     $row++;
     $sheet->mergeCells([1, $row, $colCount, $row]);
-    $sheet->setCellValue([1, $row], '© 2018 አሌልቱ የእንስሳት ተዋጽኦ - ሁሉም መብቶች ተጠብቀዋል');
+    $sheet->setCellValue([1, $row], '© 2018 አሌልቱ ጅምላ እና ችርቻሮ መሸጫ - ሁሉም መብቶች ተጠብቀዋል');
     $sheet->getStyle([1, $row])->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
     $sheet->freezePane([1, $dataStartRow]);

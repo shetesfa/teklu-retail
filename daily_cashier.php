@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 session_start();
 require_once 'config.php';
 
@@ -109,13 +109,21 @@ $today_start = date('Y-m-d 00:00:00');
 $today_end = date('Y-m-d 23:59:59');
 
 $sales_query = mysqli_query($conn, "
-    SELECT SUM(total_amount) as total_sales 
+    SELECT 
+        SUM(total_amount) as total_sales,
+        SUM(total_cost) as total_cogs,
+        SUM(total_profit) as total_profit
     FROM transactions 
     WHERE transaction_date BETWEEN '$today_start' AND '$today_end'
     AND branch_id = $current_branch_id
 ");
 $sales_data = mysqli_fetch_assoc($sales_query);
-$total_sales = $sales_data['total_sales'] ?? 0.00;
+$total_sales = floatval($sales_data['total_sales'] ?? 0.00);
+$total_cogs = floatval($sales_data['total_cogs'] ?? 0.00);
+$total_gross_profit = floatval($sales_data['total_profit'] ?? 0.00);
+if ($total_gross_profit <= 0 && $total_cogs > 0) {
+    $total_gross_profit = max(0.0, $total_sales - $total_cogs);
+}
 
 // ===== FIXED: Handle withdrawal submission with ALL fields populated =====
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_withdrawal'])) {
@@ -195,7 +203,8 @@ $all_withdrawals_query = mysqli_query($conn, "
 $all_withdrawals_data = mysqli_fetch_assoc($all_withdrawals_query);
 $total_all_withdrawals = $all_withdrawals_data['total_withdrawals'] ?? 0.00;
 
-$current_balance = $total_sales - $total_today_withdrawals;
+$current_balance = $total_sales - $total_today_withdrawals; // በካዝና የቀረ ጥሬ ገንዘብ
+$net_profit = $total_gross_profit - $total_today_withdrawals; // ከወጪ በኋላ የተጣራ ትርፍ
 
 // Get ALL withdrawals list with branch filter
 $all_withdrawals_list_query = mysqli_query($conn, "
@@ -476,10 +485,33 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
             <div class="alert-success"><i class="fas fa-check-circle"></i> <?php echo $success_message; ?></div>
         <?php endif; ?>
 
-        <div class="balance-summary">
-            <div class="balance-card"><div class="balance-label">የዛሬ ጠቅላላ ሽያጭ</div><div class="balance-value sales-value"><?php echo number_format($total_sales, 2); ?> ETB</div></div>
-            <div class="balance-card"><div class="balance-label">የዛሬ ጠቅላላ ወጪ</div><div class="balance-value withdrawals-value">- <?php echo number_format($total_today_withdrawals, 2); ?> ETB</div></div>
-            <div class="balance-card"><div class="balance-label">ከዛሬ ወጪ ቀሪ</div><div class="balance-value current-value"><?php echo number_format($current_balance, 2); ?> ETB</div></div>
+        <div class="balance-summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+            <div class="balance-card">
+                <div class="balance-label"><i class="fas fa-chart-line"></i> የዛሬ ጠቅላላ ሽያጭ</div>
+                <div class="balance-value sales-value"><?php echo number_format($total_sales, 2); ?> ETB</div>
+            </div>
+            <div class="balance-card">
+                <div class="balance-label"><i class="fas fa-shopping-bag"></i> የዕቃዎች መግዣ ወጪ</div>
+                <div class="balance-value" style="color: #6c757d; font-size: 24px; font-weight: bold;"><?php echo number_format($total_cogs, 2); ?> ETB</div>
+            </div>
+            <div class="balance-card">
+                <div class="balance-label"><i class="fas fa-coins"></i> አጠቃላይ ትርፍ (Gross Profit)</div>
+                <div class="balance-value" style="color: #2b6cb0; font-size: 26px; font-weight: bold;"><?php echo number_format($total_gross_profit, 2); ?> ETB</div>
+            </div>
+            <div class="balance-card">
+                <div class="balance-label"><i class="fas fa-arrow-down"></i> የዛሬ የወጣ ወጪ</div>
+                <div class="balance-value withdrawals-value">- <?php echo number_format($total_today_withdrawals, 2); ?> ETB</div>
+            </div>
+            <div class="balance-card" style="background: <?php echo $net_profit >= 0 ? '#f0fff4' : '#fff5f5'; ?>; border: 1px solid <?php echo $net_profit >= 0 ? '#9ae6b4' : '#feb2b2'; ?>;">
+                <div class="balance-label" style="font-weight: 700; color: <?php echo $net_profit >= 0 ? '#22543d' : '#742a2a'; ?>;"><i class="fas fa-award"></i> የዛሬ የተጣራ ትርፍ (Net Profit)</div>
+                <div class="balance-value" style="color: <?php echo $net_profit >= 0 ? '#276749' : '#e53e3e'; ?>; font-size: 28px; font-weight: bold;">
+                    <?php echo number_format($net_profit, 2); ?> ETB
+                </div>
+            </div>
+            <div class="balance-card" style="background: #ebf8ff; border: 1px solid #bee3f8;">
+                <div class="balance-label" style="font-weight: 700; color: #2a4365;"><i class="fas fa-cash-register"></i> በካዝና ያለ ጥሬ ገንዘብ (Cash in Hand)</div>
+                <div class="balance-value current-value"><?php echo number_format($current_balance, 2); ?> ETB</div>
+            </div>
         </div>
 
         <div class="balance-summary" style="margin-top: -15px; margin-bottom: 25px;">
@@ -684,7 +716,7 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
                 <div class="export-logo-preview">
                     <img src="image/photo_2026-01-12_07-44-10.jpg" alt="Logo" id="previewLogo" 
                          onerror="this.src='image/icon.png'; this.onerror=null;">
-                    <span>አሌልቱ የእንስሳት ተዋጽኦ</span>
+                    <span>አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</span>
                 </div>
                 
                 <div class="export-date-section">

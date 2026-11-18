@@ -388,12 +388,42 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
         http_response_code(403);
         exit('Invalid request.');
     }
-    $item_name = mysqli_real_escape_string($conn, $_POST['item_name']);
-    $quantity = floatval($_POST['quantity']);
-    $unit = mysqli_real_escape_string($conn, $_POST['unit']);
-    $source = mysqli_real_escape_string($conn, $_POST['source']);
-    $notes = mysqli_real_escape_string($conn, $_POST['notes'] ?? '');
+    $item_name          = trim(mysqli_real_escape_string($conn, $_POST['item_name']));
+    $quantity           = floatval($_POST['quantity'] ?? 0);
+    $unit               = trim(mysqli_real_escape_string($conn, $_POST['unit'] ?? 'pcs'));
+    $source             = trim(mysqli_real_escape_string($conn, $_POST['source'] ?? 'purchase'));
+    $notes              = trim(mysqli_real_escape_string($conn, $_POST['notes'] ?? ''));
+    $pieces_per_carton  = max(1.0, floatval($_POST['pieces_per_carton'] ?? 1.0));
+    $buy_money          = floatval($_POST['buy_money'] ?? 0.0); // buy price per piece
+    $carton_buy_price   = floatval($_POST['carton_buy_price'] ?? 0.0);
+    $retail_price       = floatval($_POST['price'] ?? 0.0); // retail selling price per piece
+    $wholesale_price    = floatval($_POST['wholesale_price'] ?? 0.0); // wholesale price per carton
+    $package_type       = trim(mysqli_real_escape_string($conn, $_POST['package_type'] ?? 'carton'));
     
+    // Auto-calculate piece buy price vs carton buy price
+    if ($carton_buy_price > 0 && $buy_money <= 0 && $pieces_per_carton > 0) {
+        $buy_money = round($carton_buy_price / $pieces_per_carton, 2);
+    } elseif ($buy_money > 0 && $carton_buy_price <= 0 && $pieces_per_carton > 0) {
+        $carton_buy_price = round($buy_money * $pieces_per_carton, 2);
+    }
+
+    // Auto-calculate wholesale price if not specified
+    if ($wholesale_price <= 0 && $retail_price > 0 && $pieces_per_carton > 1) {
+        $wholesale_price = round($retail_price * $pieces_per_carton, 2);
+    }
+
+    // Calculate total pieces to add to stock
+    $carton_qty = 0.0;
+    if ($unit === 'carton') {
+        $carton_qty = $quantity;
+        $total_pieces = round($quantity * $pieces_per_carton, 2);
+        $total_cost = round($quantity * $carton_buy_price, 2);
+    } else {
+        $carton_qty = 0.0;
+        $total_pieces = $quantity;
+        $total_cost = round($quantity * $buy_money, 2);
+    }
+
     if (($user_role == 'admin' || $user_role == 'super_admin') && isset($_POST['target_seller_id']) && !empty($_POST['target_seller_id'])) {
         $target_seller_id = intval($_POST['target_seller_id']);
         $target_seller_name = '';
@@ -420,29 +450,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
     $inventory_success = false;
     
     if ($inventory_exists) {
-        $check_columns = mysqli_query($conn, "SHOW COLUMNS FROM seller_inventory");
-        $item_column = 'item_name';
-        $has_seller_id = false;
-        $has_branch_id = false;
-        
-        if ($check_columns) {
-            while($col = mysqli_fetch_assoc($check_columns)) {
-                if ($col['Field'] == 'seller_id') $has_seller_id = true;
-                if ($col['Field'] == 'branch_id') $has_branch_id = true;
-                if (in_array($col['Field'], ['item_name', 'name', 'product_name'])) {
-                    $item_column = $col['Field'];
-                }
-            }
-        }
-        
-        // Check existing shared row with prepared statement
-        if ($has_branch_id) {
-            $stmt_check = mysqli_prepare($conn, "SELECT id FROM seller_inventory WHERE `$item_column` = ? AND branch_id = ? LIMIT 1");
-            mysqli_stmt_bind_param($stmt_check, 'si', $item_name, $branch_id);
-        } else {
-            $stmt_check = mysqli_prepare($conn, "SELECT id FROM seller_inventory WHERE `$item_column` = ? LIMIT 1");
-            mysqli_stmt_bind_param($stmt_check, 's', $item_name);
-        }
+        $stmt_check = mysqli_prepare($conn, "SELECT id FROM seller_inventory WHERE item_name = ? AND branch_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmt_check, 'si', $item_name, $branch_id);
         mysqli_stmt_execute($stmt_check);
         $res_check = mysqli_stmt_get_result($stmt_check);
         $existing_row = ($res_check && mysqli_num_rows($res_check) > 0) ? mysqli_fetch_assoc($res_check) : null;
@@ -450,57 +459,76 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
 
         if ($existing_row) {
             $existing_id = (int)$existing_row['id'];
-            $upd_stmt = mysqli_prepare($conn, "UPDATE seller_inventory SET current_stock = current_stock + ?, unit = ?, last_updated = NOW() WHERE id = ? LIMIT 1");
-            mysqli_stmt_bind_param($upd_stmt, 'dsi', $quantity, $unit, $existing_id);
+            $upd_stmt = mysqli_prepare($conn, "UPDATE seller_inventory 
+                SET current_stock = current_stock + ?, 
+                    unit = ?, 
+                    buy_money = IF(? > 0, ?, buy_money),
+                    price = IF(? > 0, ?, price),
+                    wholesale_price = IF(? > 0, ?, wholesale_price),
+                    pieces_per_carton = IF(? > 1, ?, pieces_per_carton),
+                    package_type = ?,
+                    last_updated = NOW() 
+                WHERE id = ? LIMIT 1");
+            mysqli_stmt_bind_param($upd_stmt, 'dsddddddsdi', 
+                $total_pieces, $unit, $buy_money, $buy_money, $retail_price, $retail_price, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $package_type, $existing_id);
             $inventory_success = mysqli_stmt_execute($upd_stmt);
             mysqli_stmt_close($upd_stmt);
         } else {
-            if ($has_seller_id && $has_branch_id) {
-                $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, `$item_column`, current_stock, unit, last_updated, branch_id) VALUES (0, ?, ?, ?, NOW(), ?)");
-                mysqli_stmt_bind_param($ins_stmt, 'sdsi', $item_name, $quantity, $unit, $branch_id);
-            } elseif ($has_seller_id) {
-                $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, `$item_column`, current_stock, unit, last_updated) VALUES (0, ?, ?, ?, NOW())");
-                mysqli_stmt_bind_param($ins_stmt, 'sds', $item_name, $quantity, $unit);
-            } elseif ($has_branch_id) {
-                $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory (`$item_column`, current_stock, unit, last_updated, branch_id) VALUES (?, ?, ?, NOW(), ?)");
-                mysqli_stmt_bind_param($ins_stmt, 'sdsi', $item_name, $quantity, $unit, $branch_id);
-            } else {
-                $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory (`$item_column`, current_stock, unit, last_updated) VALUES (?, ?, ?, NOW())");
-                mysqli_stmt_bind_param($ins_stmt, 'sds', $item_name, $quantity, $unit);
-            }
+            $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory 
+                (seller_id, item_name, current_stock, unit, buy_money, price, wholesale_price, pieces_per_carton, package_type, last_updated, branch_id) 
+                VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)");
+            mysqli_stmt_bind_param($ins_stmt, 'sdsddddsi', 
+                $item_name, $total_pieces, $unit, $buy_money, $retail_price, $wholesale_price, $pieces_per_carton, $package_type, $branch_id);
             $inventory_success = mysqli_stmt_execute($ins_stmt);
             mysqli_stmt_close($ins_stmt);
         }
+
+        // Also ensure product exists / updated in products table
+        $prod_check = mysqli_prepare($conn, "SELECT id FROM products WHERE name = ? AND branch_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($prod_check, 'si', $item_name, $branch_id);
+        mysqli_stmt_execute($prod_check);
+        $prod_res = mysqli_stmt_get_result($prod_check);
+        if ($prow = mysqli_fetch_assoc($prod_res)) {
+            $pid = (int)$prow['id'];
+            $p_upd = mysqli_prepare($conn, "UPDATE products 
+                SET unit_price = IF(? > 0, ?, unit_price),
+                    buy_price = IF(? > 0, ?, buy_price),
+                    wholesale_price = IF(? > 0, ?, wholesale_price),
+                    pieces_per_carton = IF(? > 1, ?, pieces_per_carton),
+                    unit = ?,
+                    last_edited_by = ?,
+                    last_edited_at = NOW()
+                WHERE id = ?");
+            mysqli_stmt_bind_param($p_upd, 'ddddddssi', 
+                $retail_price, $retail_price, $buy_money, $buy_money, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $unit, $user_name, $pid);
+            mysqli_stmt_execute($p_upd);
+            mysqli_stmt_close($p_upd);
+        } else {
+            $p_ins = mysqli_prepare($conn, "INSERT INTO products 
+                (name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit, is_active, branch_id, created_at, last_edited_by)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?, NOW(), ?)");
+            mysqli_stmt_bind_param($p_ins, 'sddddsis', 
+                $item_name, $retail_price, $buy_money, $wholesale_price, $pieces_per_carton, $unit, $branch_id, $user_name);
+            mysqli_stmt_execute($p_ins);
+            mysqli_stmt_close($p_ins);
+        }
+        mysqli_stmt_close($prod_check);
     }
     
     if ($stock_logs_exists && $inventory_success) {
-        $check_logs_columns = mysqli_query($conn, "SHOW COLUMNS FROM stock_logs");
-        $logs_has_branch = false;
-        $logs_has_ethiopian_date = false;
-        
-        if ($check_logs_columns) {
-            while($col = mysqli_fetch_assoc($check_logs_columns)) {
-                if ($col['Field'] == 'branch_id') $logs_has_branch = true;
-                if ($col['Field'] == 'ethiopian_date') $logs_has_ethiopian_date = true;
-            }
-        }
-        
-        if ($logs_has_branch && $logs_has_ethiopian_date) {
-            $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, ethiopian_date, notes, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?)");
-            mysqli_stmt_bind_param($log_stmt, 'issdsssssi', $target_seller_id, $target_seller_name, $item_name, $quantity, $unit, $source, $user_name, $ethiopian_date, $notes, $branch_id);
-        } elseif ($logs_has_branch) {
-            $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)");
-            mysqli_stmt_bind_param($log_stmt, 'issdssssi', $target_seller_id, $target_seller_name, $item_name, $quantity, $unit, $source, $user_name, $notes, $branch_id);
-        } else {
-            $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)");
-            mysqli_stmt_bind_param($log_stmt, 'issdssss', $target_seller_id, $target_seller_name, $item_name, $quantity, $unit, $source, $user_name, $notes);
-        }
-        
+        $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs 
+            (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, ethiopian_date, notes, branch_id, buy_money, pieces_per_carton, carton_qty, total_cost) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($log_stmt, 'issdsssssidddd', 
+            $target_seller_id, $target_seller_name, $item_name, $total_pieces, $unit, $source, $user_name, $ethiopian_date, $notes, $branch_id, $buy_money, $pieces_per_carton, $carton_qty, $total_cost);
         $log_success = mysqli_stmt_execute($log_stmt);
         mysqli_stmt_close($log_stmt);
         
         if ($log_success) {
-            $_SESSION['message'] = "✅ ምርት በተሳካ ሁኔታ ተመዝግቧል!";
+            $summary_info = ($unit === 'carton') 
+                ? "{$quantity} ካርቶን ({$total_pieces} ፍሬ) በ " . number_format($total_cost, 2) . " ETB" 
+                : "{$quantity} {$unit} በ " . number_format($total_cost, 2) . " ETB";
+            $_SESSION['message'] = "✅ ምርት በተሳካ ሁኔታ ተመዝግቧል! ({$summary_info})";
             $_SESSION['message_type'] = "success";
         } else {
             $_SESSION['message'] = "❌ ምርት በመመዝገብ ላይ ስህተት: " . mysqli_error($conn);
@@ -515,12 +543,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
     exit();
 }
 
-// Get products for dropdown
+// Get products for dropdown with pricing metadata
 $products_list = [];
-$products_result = mysqli_query($conn, "SELECT name FROM products WHERE is_active = 1 AND branch_id = $branch_id ORDER BY name LIMIT 100");
+$products_meta = [];
+$products_result = mysqli_query($conn, "SELECT name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit FROM products WHERE is_active = 1 AND branch_id = $branch_id ORDER BY name LIMIT 500");
 if ($products_result) {
     while($product = mysqli_fetch_assoc($products_result)) {
         $products_list[] = $product['name'];
+        $products_meta[$product['name']] = [
+            'price' => (float)$product['unit_price'],
+            'buy_money' => (float)$product['buy_price'],
+            'wholesale_price' => (float)$product['wholesale_price'],
+            'pieces_per_carton' => (float)($product['pieces_per_carton'] ?: 1),
+            'unit' => $product['unit'] ?: 'pcs'
+        ];
     }
 }
 
@@ -1363,25 +1399,69 @@ if ($inventory_exists) {
                     </div>
                     
                     <div class="form-group">
-                        <label><i class="fas fa-balance-scale"></i> ብዛት እና መለኪያ</label>
+                        <label><i class="fas fa-balance-scale"></i> የመለኪያ አይነት እና የገቢ መጠን</label>
                         <div class="quantity-unit-group">
-                            <input type="number" name="quantity" id="quantity" class="form-control" step="0.1" min="0.1" required placeholder="ምን ያህል">
-                            <select name="unit" id="unit" class="form-control" required>
+                            <input type="number" name="quantity" id="quantity" class="form-control" step="0.01" min="0.01" required placeholder="ብዛት (ለምሳሌ 10)" oninput="recalcPricing()">
+                            <select name="unit" id="unit" class="form-control" required onchange="handleUnitChange(this.value)">
                                 <option value="">መለኪያ ምረጡ</option>
-                                <option value="pcs">በፍሬ</option>
-                                <option value="kg">በኪሎ</option>
-                                <option value="g">ግራም</option>
-                                <option value="l">ሊትር</option>
+                                <option value="carton">በካርቶን (Carton)</option>
+                                <option value="pcs">በፍሬ / በቁራጭ (Pieces)</option>
+                                <option value="kg">በኪሎግራም (Kg)</option>
+                                <option value="l">በሊትር (Litre)</option>
+                                <option value="g">በግራም (Gram)</option>
                             </select>
+                        </div>
+                    </div>
+
+                    <!-- Carton Specific Packaging Details -->
+                    <div id="cartonFields" style="display: none; background: #f0f7ff; border: 1px solid #cce5ff; border-radius: 8px; padding: 15px; margin-bottom: 15px;">
+                        <h4 style="margin-top: 0; color: #004085; font-size: 15px;"><i class="fas fa-box-open"></i> የካርቶን ዝርዝር መረጃ</h4>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-cubes"></i> በ1 ካርቶን ውስጥ ስንት ፍሬ አለ?</label>
+                                <input type="number" name="pieces_per_carton" id="pieces_per_carton" class="form-control" step="1" min="1" value="6" placeholder="ለምሳሌ 6" oninput="recalcPricing()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-money-bill-wave"></i> የ1 ካርቶን መግዣ ዋጋ (ETB)</label>
+                                <input type="number" name="carton_buy_price" id="carton_buy_price" class="form-control" step="0.01" min="0" placeholder="ለምሳሌ 6000" oninput="onCartonBuyChange()">
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-tags"></i> የጅምላ መሸጫ ዋጋ (ለ1 ካርቶን ETB)</label>
+                                <input type="number" name="wholesale_price" id="wholesale_price" class="form-control" step="0.01" min="0" placeholder="ለምሳሌ 6800">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-calculator"></i> ጠቅላላ ወደ ክምችት የሚገባ ፍሬ</label>
+                                <input type="text" id="display_total_pieces" class="form-control" readonly style="background: #e9ecef; font-weight: bold; color: #155724;" value="0 ፍሬ">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pricing Section -->
+                    <div style="background: #fdfdfe; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-bottom: 15px;">
+                        <h4 style="margin-top: 0; color: #2d3748; font-size: 15px;"><i class="fas fa-coins"></i> የመግዣ እና የመሸጫ ዋጋ (በነጠላ/በፍሬ)</h4>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-shopping-basket"></i> የ1 ፍሬ/ኪሎ መግዣ ዋጋ (ETB)</label>
+                                <input type="number" name="buy_money" id="buy_money" class="form-control" step="0.01" min="0" placeholder="ለምሳሌ 1000" oninput="onPieceBuyChange()">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 5px;">
+                                <label style="font-size: 13px;"><i class="fas fa-tag"></i> የችርቻሮ መሸጫ ዋጋ (ለ1 ፍሬ/ኪሎ ETB)</label>
+                                <input type="number" name="price" id="price" class="form-control" step="0.01" min="0" placeholder="ለምሳሌ 1200">
+                            </div>
+                        </div>
+                        <div style="margin-top: 10px; padding: 10px; background: #e6fffa; border-radius: 6px; border: 1px solid #b2f5ea; display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 14px; color: #234e52; font-weight: 600;"><i class="fas fa-file-invoice-dollar"></i> ጠቅላላ የመግዣ ወጪ፡</span>
+                            <span id="display_total_cost" style="font-size: 16px; font-weight: bold; color: #285e61;">0.00 ETB</span>
                         </div>
                     </div>
                     
                     <div class="form-group">
                         <label><i class="fas fa-truck"></i> ምንጭ</label>
                         <select name="source" id="source" class="form-control" required onchange="toggleCustomSource(this.value)">
-                            <option value="">ምንጭ ምረጡ</option>
-                            <option value="admin">ከፋርም የተላከ</option>
-                            <option value="purchase">የተገዛ</option>
+                            <option value="purchase" selected>የተገዛ (Purchase)</option>
+                            <option value="admin">ከዋና መጋዘን የተላከ</option>
                             <option value="other">ሌላ</option>
                         </select>
                         <div id="customSourceGroup" class="custom-source-group">
@@ -1391,7 +1471,7 @@ if ($inventory_exists) {
                     
                     <div class="form-group">
                         <label><i class="fas fa-sticky-note"></i> ማስታወሻ</label>
-                        <textarea name="notes" id="notes" class="form-control" rows="3" placeholder="ማስታወሻ ካለ ያስገቡ"></textarea>
+                        <textarea name="notes" id="notes" class="form-control" rows="2" placeholder="ማስታወሻ ካለ ያስገቡ"></textarea>
                     </div>
                     
                     <button type="submit" name="add_stock" class="submit-btn" <?php echo (!$stock_logs_exists || !$inventory_exists) ? 'disabled' : ''; ?>>
@@ -1521,17 +1601,26 @@ if ($inventory_exists) {
                 .then(data => {
                     const container = document.getElementById('todayContainer');
                     if (data.data && data.data.length > 0) {
-                        let html = '<div class="stock-table-container"><table class="stock-table"><thead><tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት</th><th>መለኪያ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr></thead><tbody>';
+                        let html = '<div class="stock-table-container"><table class="stock-table"><thead><tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት / ጥቅል</th><th>የመግዣ ዋጋ</th><th>ጠቅላላ ወጪ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr></thead><tbody>';
                         data.data.forEach(item => {
                             let sourceText = item.source;
-                            if (item.source === 'admin') sourceText = 'ከፋርም';
+                            if (item.source === 'admin') sourceText = 'ከመጋዘን';
                             else if (item.source === 'purchase') sourceText = 'የተገዛ';
+
+                            let qtyDisplay = item.quantity + ' ' + escapeHtml(item.unit);
+                            if (parseFloat(item.carton_qty) > 0) {
+                                qtyDisplay = `<strong>${item.carton_qty} ካርቶን</strong> <span style="font-size:11px;color:#666;">(${item.quantity} ፍሬ)</span>`;
+                            }
+
+                            let buyMoneyDisplay = (parseFloat(item.buy_money) > 0) ? `${parseFloat(item.buy_money).toFixed(2)} ETB` : '-';
+                            let totalCostDisplay = (parseFloat(item.total_cost) > 0) ? `<strong>${parseFloat(item.total_cost).toFixed(2)} ETB</strong>` : '-';
                             
                             html += `<tr>
                                 <td><span class="seller-badge"><i class="fas fa-user"></i> ${escapeHtml(item.seller_name || 'ሻጭ')}</span></td>
                                 <td><strong>${escapeHtml(item.item_name)}</strong></td>
-                                <td><span style="font-weight:700;color:#00b894;">${item.quantity}</span></td>
-                                <td>${escapeHtml(item.unit)}</td>
+                                <td><span style="font-weight:700;color:#00b894;">${qtyDisplay}</span></td>
+                                <td>${buyMoneyDisplay}</td>
+                                <td><span style="color:#2d3748;">${totalCostDisplay}</span></td>
                                 <td><span class="source-badge source-${item.source}">${sourceText}</span></td>
                                 <td class="ethiopian-date-cell">${item.ethiopian_date}</td>
                                 <td class="gregorian-time-cell">${item.gregorian_time}</td>
@@ -1555,17 +1644,26 @@ if ($inventory_exists) {
                 .then(data => {
                     const container = document.getElementById('yesterdayContainer');
                     if (data.data && data.data.length > 0) {
-                        let html = '<div class="stock-table-container"><table class="stock-table"><thead><tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት</th><th>መለኪያ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr></thead><tbody>';
+                        let html = '<div class="stock-table-container"><table class="stock-table"><thead><tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት / ጥቅል</th><th>የመግዣ ዋጋ</th><th>ጠቅላላ ወጪ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr></thead><tbody>';
                         data.data.forEach(item => {
                             let sourceText = item.source;
-                            if (item.source === 'admin') sourceText = 'ከፋርም';
+                            if (item.source === 'admin') sourceText = 'ከመጋዘን';
                             else if (item.source === 'purchase') sourceText = 'የተገዛ';
+
+                            let qtyDisplay = item.quantity + ' ' + escapeHtml(item.unit);
+                            if (parseFloat(item.carton_qty) > 0) {
+                                qtyDisplay = `<strong>${item.carton_qty} ካርቶን</strong> <span style="font-size:11px;color:#666;">(${item.quantity} ፍሬ)</span>`;
+                            }
+
+                            let buyMoneyDisplay = (parseFloat(item.buy_money) > 0) ? `${parseFloat(item.buy_money).toFixed(2)} ETB` : '-';
+                            let totalCostDisplay = (parseFloat(item.total_cost) > 0) ? `<strong>${parseFloat(item.total_cost).toFixed(2)} ETB</strong>` : '-';
                             
                             html += `<tr>
                                 <td><span class="seller-badge"><i class="fas fa-user"></i> ${escapeHtml(item.seller_name || 'ሻጭ')}</span></td>
                                 <td><strong>${escapeHtml(item.item_name)}</strong></td>
-                                <td><span style="font-weight:700;color:#00b894;">${item.quantity}</span></td>
-                                <td>${escapeHtml(item.unit)}</td>
+                                <td><span style="font-weight:700;color:#00b894;">${qtyDisplay}</span></td>
+                                <td>${buyMoneyDisplay}</td>
+                                <td><span style="color:#2d3748;">${totalCostDisplay}</span></td>
                                 <td><span class="source-badge source-${item.source}">${sourceText}</span></td>
                                 <td class="ethiopian-date-cell">${item.ethiopian_date}</td>
                                 <td class="gregorian-time-cell">${item.gregorian_time}</td>
@@ -1603,45 +1701,34 @@ if ($inventory_exists) {
                         // If this is the first page, create the table with headers
                         if (allCurrentPage === 1) {
                             let tableHtml = '<div class="stock-table-container"><table class="stock-table"><thead>';
-                            tableHtml += '<tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት</th><th>መለኪያ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr>';
+                            tableHtml += '<tr><th>ሻጭ</th><th>እቃ</th><th>ብዛት / ጥቅል</th><th>የመግዣ ዋጋ</th><th>ጠቅላላ ወጪ</th><th>ምንጭ</th><th>የኢትዮጵያ ቀን</th><th>ሰዓት</th></tr>';
                             tableHtml += '</thead><tbody id="allTableBody">';
                             container.innerHTML = tableHtml;
                         }
                         
                         // Get the tbody and append rows
                         const tbody = document.getElementById('allTableBody');
-                        if (!tbody && allCurrentPage === 1) {
-                            // Fallback if tbody not found
-                            let rowsHtml = '';
+                        if (tbody) {
                             data.data.forEach(item => {
                                 let sourceText = item.source;
-                                if (item.source === 'admin') sourceText = 'ከፋርም';
+                                if (item.source === 'admin') sourceText = 'ከመጋዘን';
                                 else if (item.source === 'purchase') sourceText = 'የተገዛ';
                                 
-                                rowsHtml += `<tr>
-                                    <td><span class="seller-badge"><i class="fas fa-user"></i> ${escapeHtml(item.seller_name || 'ሻጭ')}</span></td>
-                                    <td><strong>${escapeHtml(item.item_name)}</strong></td>
-                                    <td><span style="font-weight:700;color:#00b894;">${item.quantity}</span></td>
-                                    <td>${escapeHtml(item.unit)}</td>
-                                    <td><span class="source-badge source-${item.source}">${sourceText}</span></td>
-                                    <td class="ethiopian-date-cell">${item.ethiopian_date}</td>
-                                    <td class="gregorian-time-cell">${item.gregorian_time}</td>
-                                </tr>`;
-                            });
-                            container.innerHTML = container.innerHTML.replace('</tbody>', rowsHtml + '</tbody>');
-                        } else if (tbody) {
-                            // Append rows to existing tbody
-                            data.data.forEach(item => {
-                                let sourceText = item.source;
-                                if (item.source === 'admin') sourceText = 'ከፋርም';
-                                else if (item.source === 'purchase') sourceText = 'የተገዛ';
-                                
+                                let qtyDisplay = item.quantity + ' ' + escapeHtml(item.unit);
+                                if (parseFloat(item.carton_qty) > 0) {
+                                    qtyDisplay = `<strong>${item.carton_qty} ካርቶን</strong> <span style="font-size:11px;color:#666;">(${item.quantity} ፍሬ)</span>`;
+                                }
+
+                                let buyMoneyDisplay = (parseFloat(item.buy_money) > 0) ? `${parseFloat(item.buy_money).toFixed(2)} ETB` : '-';
+                                let totalCostDisplay = (parseFloat(item.total_cost) > 0) ? `<strong>${parseFloat(item.total_cost).toFixed(2)} ETB</strong>` : '-';
+
                                 const row = document.createElement('tr');
                                 row.innerHTML = `
                                     <td><span class="seller-badge"><i class="fas fa-user"></i> ${escapeHtml(item.seller_name || 'ሻጭ')}</span></td>
                                     <td><strong>${escapeHtml(item.item_name)}</strong></td>
-                                    <td><span style="font-weight:700;color:#00b894;">${item.quantity}</span></td>
-                                    <td>${escapeHtml(item.unit)}</td>
+                                    <td><span style="font-weight:700;color:#00b894;">${qtyDisplay}</span></td>
+                                    <td>${buyMoneyDisplay}</td>
+                                    <td><span style="color:#2d3748;">${totalCostDisplay}</span></td>
                                     <td><span class="source-badge source-${item.source}">${sourceText}</span></td>
                                     <td class="ethiopian-date-cell">${item.ethiopian_date}</td>
                                     <td class="gregorian-time-cell">${item.gregorian_time}</td>
@@ -1748,6 +1835,86 @@ if ($inventory_exists) {
             if (event.target == modal) closeExportModal();
         }
         
+        const productsMetaMap = <?php echo json_encode($products_meta); ?>;
+
+        function handleUnitChange(val) {
+            const cartonFields = document.getElementById('cartonFields');
+            if (val === 'carton') {
+                cartonFields.style.display = 'block';
+            } else {
+                cartonFields.style.display = 'none';
+            }
+            recalcPricing();
+        }
+
+        function onCartonBuyChange() {
+            const cartonBuy = parseFloat(document.getElementById('carton_buy_price').value) || 0;
+            const pieces = parseFloat(document.getElementById('pieces_per_carton').value) || 1;
+            if (cartonBuy > 0 && pieces > 0) {
+                const pieceBuy = Math.round((cartonBuy / pieces) * 100) / 100;
+                document.getElementById('buy_money').value = pieceBuy;
+            }
+            recalcPricing();
+        }
+
+        function onPieceBuyChange() {
+            const pieceBuy = parseFloat(document.getElementById('buy_money').value) || 0;
+            const pieces = parseFloat(document.getElementById('pieces_per_carton').value) || 1;
+            const unit = document.getElementById('unit').value;
+            if (unit === 'carton' && pieceBuy > 0 && pieces > 0) {
+                const cartonBuy = Math.round((pieceBuy * pieces) * 100) / 100;
+                document.getElementById('carton_buy_price').value = cartonBuy;
+            }
+            recalcPricing();
+        }
+
+        function recalcPricing() {
+            const unit = document.getElementById('unit').value;
+            const qty = parseFloat(document.getElementById('quantity').value) || 0;
+            const pieces = parseFloat(document.getElementById('pieces_per_carton').value) || 1;
+            const pieceBuy = parseFloat(document.getElementById('buy_money').value) || 0;
+            const cartonBuy = parseFloat(document.getElementById('carton_buy_price').value) || (pieceBuy * pieces);
+
+            let totalPieces = qty;
+            let totalCost = 0;
+
+            if (unit === 'carton') {
+                totalPieces = Math.round(qty * pieces * 100) / 100;
+                totalCost = Math.round(qty * cartonBuy * 100) / 100;
+                document.getElementById('display_total_pieces').value = `${qty} ካርቶን = ${totalPieces} ፍሬ`;
+            } else {
+                totalCost = Math.round(qty * pieceBuy * 100) / 100;
+                document.getElementById('display_total_pieces').value = `${qty} ${unit || 'ፍሬ'}`;
+            }
+
+            document.getElementById('display_total_cost').innerText = totalCost.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ETB';
+        }
+
+        // Auto-fill existing product metadata when item name selected
+        document.getElementById('item_name').addEventListener('input', function() {
+            const name = this.value.trim();
+            if (productsMetaMap && productsMetaMap[name]) {
+                const p = productsMetaMap[name];
+                if (p.price > 0 && !document.getElementById('price').value) {
+                    document.getElementById('price').value = p.price;
+                }
+                if (p.buy_money > 0 && !document.getElementById('buy_money').value) {
+                    document.getElementById('buy_money').value = p.buy_money;
+                }
+                if (p.wholesale_price > 0 && !document.getElementById('wholesale_price').value) {
+                    document.getElementById('wholesale_price').value = p.wholesale_price;
+                }
+                if (p.pieces_per_carton > 1) {
+                    document.getElementById('pieces_per_carton').value = p.pieces_per_carton;
+                }
+                if (p.unit && !document.getElementById('unit').value) {
+                    document.getElementById('unit').value = p.unit;
+                    handleUnitChange(p.unit);
+                }
+                onPieceBuyChange();
+            }
+        });
+
         // Initialize on page load
         document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('item_name').focus();

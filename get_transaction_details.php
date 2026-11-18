@@ -120,7 +120,12 @@ while ($item = mysqli_fetch_assoc($items_result)) {
         'product_name' => $p_name,
         'quantity'     => (float)$item['quantity'],
         'unit_price'   => (float)$item['unit_price'],
-        'subtotal'     => (float)$item['subtotal']
+        'subtotal'     => (float)$item['subtotal'],
+        'sale_type'    => $item['sale_type'] ?? 'piece',
+        'carton_qty'   => (float)($item['carton_quantity'] ?? 0),
+        'pieces_count' => (float)($item['pieces_count'] ?? $item['quantity']),
+        'buy_price'    => (float)($item['buy_price'] ?? 0),
+        'item_profit'  => (float)($item['item_profit'] ?? 0)
     ];
 }
 mysqli_stmt_close($items_stmt);
@@ -134,7 +139,9 @@ echo json_encode([
         'total_amount'   => (float)$transaction['total_amount'],
         'paid_amount'    => (float)$transaction['paid_amount'],
         'change_amount'  => (float)$transaction['change_amount'],
-        'payment_method' => $transaction['payment_method']
+        'payment_method' => $transaction['payment_method'],
+        'total_cost'     => (float)($transaction['total_cost'] ?? 0),
+        'total_profit'   => (float)($transaction['total_profit'] ?? 0)
     ],
     'eth_date' => $eth_date,
     'items'    => $items

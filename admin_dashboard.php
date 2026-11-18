@@ -58,8 +58,12 @@ $stats_query = "
     SELECT
         COUNT(DISTINCT CASE WHEN DATE(transaction_date) >= CURDATE() THEN id END)          AS today_transactions,
         COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_amount ELSE 0 END), 0) AS today_sales,
+        COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_cost ELSE 0 END), 0)   AS today_cost,
+        COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_profit ELSE 0 END), 0) AS today_profit,
         COUNT(*)                                                                            AS total_transactions,
         COALESCE(SUM(total_amount), 0)                                                     AS total_sales,
+        COALESCE(SUM(total_cost), 0)                                                       AS total_cost,
+        COALESCE(SUM(total_profit), 0)                                                     AS total_profit,
         COUNT(DISTINCT CASE WHEN seller_id NOT IN ($excl) THEN seller_id END)              AS active_sellers
     FROM transactions
     WHERE branch_id = $current_branch_id
@@ -74,10 +78,7 @@ $stats['total_users'] = mysqli_fetch_assoc($r)['c'] ?? 0;
 $r = mysqli_query($conn, "SELECT COUNT(*) as c FROM products WHERE branch_id = $current_branch_id AND (is_active IS NULL OR is_active = 1)");
 $stats['total_products'] = mysqli_fetch_assoc($r)['c'] ?? 0;
 
-// Current balance for this branch = all money collected from sales (all payment
-// methods combined: cash, telebirr, CBE, Abyssinia) MINUS all cash withdrawals
-// taken out. This is a running total, not just today's — it reflects the
-// balance from day one for this branch.
+// Current balance for this branch
 $r = mysqli_query($conn, "SELECT COALESCE(SUM(total_amount), 0) as c FROM transactions WHERE branch_id = $current_branch_id");
 $total_in = floatval(mysqli_fetch_assoc($r)['c'] ?? 0);
 
@@ -85,6 +86,12 @@ $r = mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) as c FROM daily_withdr
 $total_out = floatval(mysqli_fetch_assoc($r)['c'] ?? 0);
 
 $stats['current_balance'] = $total_in - $total_out;
+
+// Today's withdrawals for net profit calculation
+$r_today_w = mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) as c FROM daily_withdrawals WHERE branch_id = $current_branch_id AND DATE(created_at) = CURDATE()");
+$today_withdrawals = floatval(mysqli_fetch_assoc($r_today_w)['c'] ?? 0);
+$stats['today_net_profit'] = floatval($stats['today_profit'] ?? 0) - $today_withdrawals;
+$stats['total_net_profit'] = floatval($stats['total_profit'] ?? 0) - $total_out;
 
 // Get recent transactions - WITH BRANCH FILTER
 $recent_query = "SELECT * FROM transactions WHERE branch_id = $current_branch_id ORDER BY transaction_date DESC LIMIT 10";
@@ -920,11 +927,23 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
                 <div class="number"><?php echo number_format($stats['today_sales'] ?? 0, 2); ?> ETB</div>
                 <p><?php echo $stats['today_transactions'] ?? 0; ?> transactions today</p>
             </div>
+
+            <div class="stat-card" style="border-left: 4px solid #38a169; background: #f0fff4;">
+                <h3 style="color: #22543d;"><i class="fas fa-coins"></i> የዛሬ የተጣራ ትርፍ</h3>
+                <div class="number" style="color: #276749;"><?php echo number_format($stats['today_net_profit'] ?? 0, 2); ?> ETB</div>
+                <p style="color: #2f855a;">(የዛሬ ትርፍ፡ <?php echo number_format($stats['today_profit'] ?? 0, 2); ?> ETB)</p>
+            </div>
             
             <div class="stat-card total-sales">
                 <h3>ጠቅላላ ሽያጭ</h3>
                 <div class="number"><?php echo number_format($stats['total_sales'] ?? 0, 2); ?> ETB</div>
                 <p>All time revenue</p>
+            </div>
+
+            <div class="stat-card" style="border-left: 4px solid #3182ce; background: #ebf8ff;">
+                <h3 style="color: #2a4365;"><i class="fas fa-chart-line"></i> ጠቅላላ የተጣራ ትርፍ</h3>
+                <div class="number" style="color: #2b6cb0;"><?php echo number_format($stats['total_net_profit'] ?? 0, 2); ?> ETB</div>
+                <p style="color: #3182ce;">All time net profit</p>
             </div>
             
             <div class="stat-card users">
@@ -952,7 +971,7 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
             </div>
 
             <div class="stat-card balance" onclick="openBalancePopup()" style="cursor:pointer;" title="Click to see details">
-                <h3>የአሁኑ ቀሪ ሂሳብ (Current Balance)</h3>
+                <h3>የአሁኑ ቀሪ ጥሬ ገንዘብ (Cash Balance)</h3>
                 <div class="number"><?php echo number_format($stats['current_balance'] ?? 0, 2); ?> ETB</div>
                 <p><?php echo htmlspecialchars($current_branch_name); ?> - ገቢ ሲቀነስ ወጪ (Sales minus withdrawals) · <i class="fas fa-hand-pointer"></i> ይጫኑ</p>
             </div>

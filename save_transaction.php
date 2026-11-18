@@ -1,24 +1,10 @@
 <?php
 /**
  * save_transaction.php
- * THIS is the real, live file the seller POS page (seller_pos.php) calls
- * to save every sale. (save_sale.php looked similar but is NOT actually
- * called anywhere in this app — this is the one that matters.)
- *
- * FIXED (this pass) — same problem class found here as everywhere else,
- * and this is the most important one to fix since it runs on every sale:
- *  - Used GREATEST(0, current_stock - quantity) to silently floor to 0
- *    with zero warning. A sale could "succeed" while quietly overselling
- *    stock with no record that it happened.
- *  - No check that enough stock existed before saving the sale.
- *  - No row locking, so two sales for the same item at the same moment
- *    could both read "enough stock" and both succeed, going negative.
- * Now: stock for every item is locked and checked BEFORE the sale is
- * saved. If any item doesn't have enough stock, the WHOLE sale is
- * rejected up front — nothing is saved, nothing is partially charged.
- * Request fields, response shape ('success'/'error'/'transaction_id'/
- * 'ethiopian_date') are UNCHANGED so seller_pos.php keeps working exactly
- * as before with no front-end changes needed.
+ * Handles saving transactions for retail and wholesale.
+ * Supports sales by piece or by carton, tracks buy_price,
+ * calculates gross profit per item and per transaction,
+ * and decreases stock accurately in base units (pieces).
  */
 session_start();
 require_once 'config.php';
@@ -64,9 +50,6 @@ if (empty($items) || !is_array($items) || $branch_id <= 0) {
     exit();
 }
 
-// A browser can lose the response after MySQL has committed. Reusing this
-// client-generated UUID makes a repeat POST safe and lets an offline retry be
-// recognised by api/sync/batch.php as already processed.
 if ($sale_uuid !== '') {
     $existing_stmt = mysqli_prepare($conn,
         "SELECT id, transaction_date FROM transactions WHERE sale_uuid = ? LIMIT 1");
@@ -92,110 +75,169 @@ try {
     date_default_timezone_set('Africa/Addis_Ababa');
     $transaction_date = date('Y-m-d H:i:s');
 
-    // ---- PASS 1: lock and validate every item BEFORE saving anything.
-    // Guarantees the sale is all-or-nothing.
+    // ---- PASS 1: lock and validate every item BEFORE saving anything
     $stock_rows = []; // item_name => ['id'=>, 'remaining'=>]
     $validated_items = [];
     $server_total = 0.0;
+    $server_total_cost = 0.0;
+
     foreach ($items as $item) {
         $product_id = intval($item['id'] ?? 0);
-        $quantity  = floatval($item['quantity'] ?? 0);
+        $quantity   = floatval($item['quantity'] ?? 0);
+        $sale_type  = trim($item['sale_type'] ?? 'piece'); // 'piece' or 'carton'
+        if ($sale_type !== 'carton') {
+            $sale_type = 'piece';
+        }
+
         if ($product_id <= 0 || $quantity <= 0) {
             throw new Exception('Invalid item in cart.');
         }
 
-        // Product name and price are always taken from the database, never
-        // from browser input that can be edited before submission.
+        // Fetch product info from DB
         $product_stmt = mysqli_prepare($conn,
-            "SELECT id, name, unit_price FROM products
+            "SELECT id, name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit 
+             FROM products
              WHERE id = ? AND branch_id = ? AND (is_active IS NULL OR is_active = 1)");
         mysqli_stmt_bind_param($product_stmt, 'ii', $product_id, $branch_id);
         mysqli_stmt_execute($product_stmt);
         $product = mysqli_fetch_assoc(mysqli_stmt_get_result($product_stmt));
         mysqli_stmt_close($product_stmt);
+
         if (!$product || trim((string) $product['name']) === '') {
             throw new Exception('A selected product is unavailable in this branch. Please refresh the product list.');
         }
 
-        $item_name = $product['name'];
-        $price = (float) $product['unit_price'];
-        if ($price < 0) {
-            throw new Exception("Invalid price configured for '{$item_name}'.");
-        }
+        $item_name          = $product['name'];
+        $retail_price       = (float) $product['unit_price'];
+        $buy_price          = (float) $product['buy_price'];
+        $wholesale_price    = (float) $product['wholesale_price'];
+        $pieces_per_carton  = max(1.0, (float) $product['pieces_per_carton']);
 
+        // Lock inventory row
         $stmt = mysqli_prepare($conn,
-            "SELECT id, current_stock FROM seller_inventory
+            "SELECT id, current_stock, buy_money, wholesale_price, pieces_per_carton 
+             FROM seller_inventory
              WHERE item_name = ? AND branch_id = ?
              ORDER BY current_stock DESC LIMIT 1 FOR UPDATE");
         mysqli_stmt_bind_param($stmt, "si", $item_name, $branch_id);
         mysqli_stmt_execute($stmt);
-        $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        $inv_row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
 
-        if (!$row) {
+        if (!$inv_row) {
             throw new Exception("'{$item_name}' was not found in this branch's inventory.");
         }
 
-        $key = $item_name;
-        if (!isset($stock_rows[$key])) {
-            $stock_rows[$key] = ['id' => $row['id'], 'remaining' => floatval($row['current_stock'])];
+        // Use inventory-level buy price if available and positive
+        if ($buy_price <= 0 && !empty($inv_row['buy_money']) && (float)$inv_row['buy_money'] > 0) {
+            $buy_price = (float)$inv_row['buy_money'];
         }
-        $stock_rows[$key]['remaining'] -= $quantity;
-        if ($stock_rows[$key]['remaining'] < 0) {
-            throw new Exception("Not enough stock for '{$item_name}'. Please refresh and check available quantity.");
+        if ($wholesale_price <= 0 && !empty($inv_row['wholesale_price']) && (float)$inv_row['wholesale_price'] > 0) {
+            $wholesale_price = (float)$inv_row['wholesale_price'];
+        }
+        if (!empty($inv_row['pieces_per_carton']) && (float)$inv_row['pieces_per_carton'] > 1) {
+            $pieces_per_carton = (float)$inv_row['pieces_per_carton'];
         }
 
-        $subtotal = round($price * $quantity, 2);
-        $server_total += $subtotal;
+        // Calculate pricing & stock deduction based on sale_type
+        if ($sale_type === 'carton') {
+            // Price per carton: use wholesale_price if set, otherwise retail_price * pieces_per_carton
+            $active_price = ($wholesale_price > 0) ? $wholesale_price : ($retail_price * $pieces_per_carton);
+            $carton_qty   = $quantity;
+            $pieces_count = round($quantity * $pieces_per_carton, 2);
+            $subtotal     = round($active_price * $quantity, 2);
+            $item_cost    = round($buy_price * $pieces_count, 2);
+        } else {
+            $active_price = $retail_price;
+            $carton_qty   = 0.0;
+            $pieces_count = $quantity;
+            $subtotal     = round($active_price * $quantity, 2);
+            $item_cost    = round($buy_price * $pieces_count, 2);
+        }
+
+        $item_profit = round($subtotal - $item_cost, 2);
+
+        // Check stock availability (current_stock is tracked in pieces)
+        $key = $item_name;
+        if (!isset($stock_rows[$key])) {
+            $stock_rows[$key] = ['id' => $inv_row['id'], 'remaining' => floatval($inv_row['current_stock'])];
+        }
+        $stock_rows[$key]['remaining'] -= $pieces_count;
+        if ($stock_rows[$key]['remaining'] < 0) {
+            $needed_text = ($sale_type === 'carton') ? "{$quantity} ካርቶን ({$pieces_count} ፍሬ)" : "{$quantity} ፍሬ";
+            throw new Exception("Not enough stock for '{$item_name}'. Required: {$needed_text}, Available: " . floatval($inv_row['current_stock']));
+        }
+
+        $server_total      += $subtotal;
+        $server_total_cost += $item_cost;
+
         $validated_items[] = [
-            'id' => (int) $product['id'], 'name' => $item_name,
-            'quantity' => $quantity, 'price' => $price, 'subtotal' => $subtotal
+            'id'           => (int) $product['id'],
+            'name'         => $item_name,
+            'quantity'     => $quantity,
+            'price'        => $active_price,
+            'subtotal'     => $subtotal,
+            'buy_price'    => $buy_price,
+            'sale_type'    => $sale_type,
+            'carton_qty'   => $carton_qty,
+            'pieces_count' => $pieces_count,
+            'item_cost'    => $item_cost,
+            'item_profit'  => $item_profit
         ];
     }
 
-    $total = round($server_total, 2);
+    $total        = round($server_total, 2);
+    $total_cost   = round($server_total_cost, 2);
+    $total_profit = round($total - $total_cost, 2);
+
     if ($total <= 0) {
         throw new Exception('The calculated sale total is invalid.');
     }
-    // In this business, customers always pay the exact price physically.
-    // If the seller did not enter a paid amount, treat it as exact payment.
+
     if ($paid <= 0) {
         $paid = $total;
     }
     $change = max(0, round($paid - $total, 2));
 
-    // ---- PASS 2: everything validated — now actually save the sale.
+    // ---- PASS 2: Save transaction
     $ins_tx = mysqli_prepare($conn,
         "INSERT INTO transactions
-         (sale_uuid, seller_id, seller_name, total_amount, paid_amount, change_amount, payment_method, transaction_date, branch_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+         (sale_uuid, seller_id, seller_name, total_amount, paid_amount, change_amount, payment_method, transaction_date, branch_id, total_cost, total_profit)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $sale_uuid_or_null = $sale_uuid !== '' ? $sale_uuid : null;
-    mysqli_stmt_bind_param($ins_tx, "sisdddssi",
-        $sale_uuid_or_null, $user_id, $seller_name, $total, $paid, $change, $payment_method, $transaction_date, $branch_id);
+    mysqli_stmt_bind_param($ins_tx, "sisdddssidd",
+        $sale_uuid_or_null, $user_id, $seller_name, $total, $paid, $change, $payment_method, $transaction_date, $branch_id, $total_cost, $total_profit);
     mysqli_stmt_execute($ins_tx);
     mysqli_stmt_close($ins_tx);
     $transaction_id = mysqli_insert_id($conn);
 
+    // Save transaction items and deduct stock
     foreach ($validated_items as $item) {
-        $item_id   = $item['id'];
-        $item_name = $item['name'];
-        $quantity  = $item['quantity'];
-        $price     = $item['price'];
-        $subtotal  = $item['subtotal'];
+        $item_id      = $item['id'];
+        $item_name    = $item['name'];
+        $quantity     = $item['quantity'];
+        $price        = $item['price'];
+        $subtotal     = $item['subtotal'];
+        $buy_price    = $item['buy_price'];
+        $sale_type    = $item['sale_type'];
+        $carton_qty   = $item['carton_qty'];
+        $pieces_count = $item['pieces_count'];
+        $item_profit  = $item['item_profit'];
 
         $ins_item = mysqli_prepare($conn,
             "INSERT INTO transaction_items
-             (transaction_id, product_id, product_name, quantity, unit_price, subtotal, branch_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)");
-        mysqli_stmt_bind_param($ins_item, "iisdddi",
-            $transaction_id, $item_id, $item_name, $quantity, $price, $subtotal, $branch_id);
+             (transaction_id, product_id, product_name, quantity, unit_price, subtotal, branch_id, buy_price, sale_type, carton_quantity, pieces_count, item_profit)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($ins_item, "iisdddidssdd",
+            $transaction_id, $item_id, $item_name, $quantity, $price, $subtotal, $branch_id, $buy_price, $sale_type, $carton_qty, $pieces_count, $item_profit);
         mysqli_stmt_execute($ins_item);
         mysqli_stmt_close($ins_item);
 
+        // Deduct pieces_count from inventory
         $stock_row_id = $stock_rows[$item_name]['id'];
         $upd = mysqli_prepare($conn,
             "UPDATE seller_inventory SET current_stock = current_stock - ?, last_updated = NOW() WHERE id = ?");
-        mysqli_stmt_bind_param($upd, "di", $quantity, $stock_row_id);
+        mysqli_stmt_bind_param($upd, "di", $pieces_count, $stock_row_id);
         mysqli_stmt_execute($upd);
         mysqli_stmt_close($upd);
     }
@@ -206,7 +248,10 @@ try {
         'success'          => true,
         'transaction_id'   => $transaction_id,
         'message'          => 'Transaction saved successfully',
-        'ethiopian_date'   => $transaction_date
+        'ethiopian_date'   => $transaction_date,
+        'total_amount'     => $total,
+        'total_cost'       => $total_cost,
+        'total_profit'     => $total_profit
     ]);
 
 } catch (Exception $e) {

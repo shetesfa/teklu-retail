@@ -112,7 +112,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
             throw new Exception('Invalid request.');
         }
         $new_product_name = trim($_POST['new_product_name']);
-        $new_product_price = floatval($_POST['new_product_price']);
+        $new_product_price = floatval($_POST['new_product_price']); // retail price
+        $new_buy_price = floatval($_POST['new_buy_price'] ?? 0); // buy price per piece
+        $new_wholesale_price = floatval($_POST['new_wholesale_price'] ?? 0); // wholesale price per carton
+        $new_pieces_per_carton = max(1.0, floatval($_POST['new_pieces_per_carton'] ?? 1.0));
+        $new_unit = trim($_POST['new_unit'] ?? 'pcs');
         
         if (empty($new_product_name) || $new_product_price <= 0) {
             $_SESSION['error'] = "Please enter valid product name and price!";
@@ -125,15 +129,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
             if (mysqli_num_rows($check_result) > 0) {
                 $_SESSION['error'] = "Product already exists in this branch!";
             } else {
-                $insert_product = mysqli_prepare($conn, "INSERT INTO products (name, unit_price, created_at, last_edited_by, is_active, branch_id) VALUES (?, ?, NOW(), ?, 1, ?)");
-                mysqli_stmt_bind_param($insert_product, 'sdsi', $new_product_name, $new_product_price, $current_user, $branch_id);
+                $insert_product = mysqli_prepare($conn, "INSERT INTO products (name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit, created_at, last_edited_by, is_active, branch_id) VALUES (?, ?, ?, ?, ?, ?, NOW(), ?, 1, ?)");
+                mysqli_stmt_bind_param($insert_product, 'sddddssi', $new_product_name, $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $new_unit, $current_user, $branch_id);
                 if (mysqli_stmt_execute($insert_product)) {
                     mysqli_stmt_close($insert_product);
-                    // FIXED: seller_id = 0 = shared branch-level stock row, not
-                    // owned by whichever seller happened to create the product.
                     $shared_seller_id = 0;
-                    $insert_inventory = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, item_name, current_stock, unit, price, branch_id) VALUES (?, ?, 0, 'pcs', ?, ?)");
-                    mysqli_stmt_bind_param($insert_inventory, 'isdi', $shared_seller_id, $new_product_name, $new_product_price, $branch_id);
+                    $package_type = ($new_pieces_per_carton > 1) ? 'carton' : 'pcs';
+                    $insert_inventory = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, item_name, current_stock, unit, price, buy_money, wholesale_price, pieces_per_carton, package_type, branch_id) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)");
+                    mysqli_stmt_bind_param($insert_inventory, 'issddddsi', $shared_seller_id, $new_product_name, $new_unit, $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $package_type, $branch_id);
                     mysqli_stmt_execute($insert_inventory);
                     mysqli_stmt_close($insert_inventory);
                     $_SESSION['success'] = "New product added successfully!";
@@ -163,11 +166,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
         $product_id = intval($_POST['product_id']);
         $new_name = trim($_POST['new_name']);
         $new_price = floatval($_POST['new_price']);
+        $new_buy_price = floatval($_POST['new_buy_price'] ?? 0);
+        $new_wholesale_price = floatval($_POST['new_wholesale_price'] ?? 0);
+        $new_pieces_per_carton = max(1.0, floatval($_POST['new_pieces_per_carton'] ?? 1.0));
         
         if (empty($new_name) || $new_price <= 0) {
             $_SESSION['error'] = "Please enter valid name and price!";
         } else {
-            $old_stmt = mysqli_prepare($conn, "SELECT name, unit_price FROM products WHERE id = ? AND branch_id = ? LIMIT 1");
+            $old_stmt = mysqli_prepare($conn, "SELECT name, unit_price, buy_price, wholesale_price, pieces_per_carton FROM products WHERE id = ? AND branch_id = ? LIMIT 1");
             mysqli_stmt_bind_param($old_stmt, 'ii', $product_id, $branch_id);
             mysqli_stmt_execute($old_stmt);
             $old_result = mysqli_stmt_get_result($old_stmt);
@@ -177,12 +183,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
             if (!$old_data) {
                 $_SESSION['error'] = "Product not found!";
             } else {
-                $update_query = mysqli_prepare($conn, "UPDATE products SET name = ?, unit_price = ?, last_edited_by = ?, last_edited_at = NOW() WHERE id = ? AND branch_id = ?");
-                mysqli_stmt_bind_param($update_query, 'sdsii', $new_name, $new_price, $current_user, $product_id, $branch_id);
+                $update_query = mysqli_prepare($conn, "UPDATE products 
+                    SET name = ?, unit_price = ?, buy_price = ?, wholesale_price = ?, pieces_per_carton = ?, last_edited_by = ?, last_edited_at = NOW() 
+                    WHERE id = ? AND branch_id = ?");
+                mysqli_stmt_bind_param($update_query, 'sddddsii', $new_name, $new_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $current_user, $product_id, $branch_id);
                 if (mysqli_stmt_execute($update_query)) {
                     mysqli_stmt_close($update_query);
-                    $update_inventory = mysqli_prepare($conn, "UPDATE seller_inventory SET item_name = ?, price = ? WHERE item_name = ? AND branch_id = ?");
-                    mysqli_stmt_bind_param($update_inventory, 'sdsi', $new_name, $new_price, $old_data['name'], $branch_id);
+                    $package_type = ($new_pieces_per_carton > 1) ? 'carton' : 'pcs';
+                    $update_inventory = mysqli_prepare($conn, "UPDATE seller_inventory 
+                        SET item_name = ?, price = ?, buy_money = ?, wholesale_price = ?, pieces_per_carton = ?, package_type = ?, last_updated = NOW() 
+                        WHERE item_name = ? AND branch_id = ?");
+                    mysqli_stmt_bind_param($update_inventory, 'sddddssi', $new_name, $new_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $package_type, $old_data['name'], $branch_id);
                     mysqli_stmt_execute($update_inventory);
                     mysqli_stmt_close($update_inventory);
 
@@ -216,13 +227,17 @@ $products_query = "SELECT
     p.id,
     p.name,
     p.unit_price,
+    COALESCE(MAX(si.buy_money), p.buy_price, 0) as buy_price,
+    COALESCE(MAX(si.wholesale_price), p.wholesale_price, 0) as wholesale_price,
+    COALESCE(MAX(si.pieces_per_carton), p.pieces_per_carton, 1) as pieces_per_carton,
     COALESCE(SUM(si.current_stock), 0) as current_stock,
-    COALESCE(MAX(si.unit), 'pcs') as unit
+    COALESCE(MAX(si.unit), p.unit, 'pcs') as unit,
+    COALESCE(MAX(si.package_type), 'carton') as package_type
     FROM products p
     LEFT JOIN seller_inventory si ON si.item_name = p.name AND si.branch_id = $branch_id
     WHERE p.branch_id = $branch_id
     AND (p.is_active IS NULL OR p.is_active = 1)
-    GROUP BY p.id, p.name, p.unit_price
+    GROUP BY p.id, p.name, p.unit_price, p.buy_price, p.wholesale_price, p.pieces_per_carton, p.unit
     ORDER BY p.name";
 
 $products_result = mysqli_query($conn, $products_query);
@@ -1454,10 +1469,13 @@ if (isset($_SESSION['error'])) {
             
             <div class="add-product-box">
                 <h3><i class="fas fa-plus-circle"></i> አዲስ ምርት ለመመዝገብ</h3>
-                <form method="POST" action="" class="add-product-form" id="addProductForm">
+                <form method="POST" action="" class="add-product-form" id="addProductForm" style="display: flex; flex-wrap: wrap; gap: 8px;">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES); ?>">
-                    <input type="text" name="new_product_name" placeholder="የእቃው ስም አስገባ" required>
-                    <input type="number" name="new_product_price" placeholder="የእቃው ዋጋ አስገባ" step="0.01" min="0" required>
+                    <input type="text" name="new_product_name" placeholder="የእቃው ስም" required style="flex: 1; min-width: 140px;">
+                    <input type="number" name="new_buy_price" placeholder="መግዣ ዋጋ" step="0.01" min="0" style="width: 100px;">
+                    <input type="number" name="new_product_price" placeholder="ችርቻሮ መሸጫ" step="0.01" min="0" required style="width: 110px;">
+                    <input type="number" name="new_wholesale_price" placeholder="የካርቶን መሸጫ" step="0.01" min="0" style="width: 110px;">
+                    <input type="number" name="new_pieces_per_carton" placeholder="ፍሬ/ካርቶን" step="1" min="1" value="1" style="width: 90px;">
                     <button type="submit" name="add_new_product" class="add-product-btn"><i class="fas fa-plus"></i> ይመዝገብ</button>
                 </form>
             </div>
@@ -1507,22 +1525,47 @@ if (isset($_SESSION['error'])) {
                             $stock_class = 'stock-low';
                         }
                         
+                        $has_carton = (!empty($product['pieces_per_carton']) && floatval($product['pieces_per_carton']) > 1);
+                        $pieces_in_carton = $has_carton ? floatval($product['pieces_per_carton']) : 1;
+                        $wholesale_p = (!empty($product['wholesale_price']) && floatval($product['wholesale_price']) > 0) 
+                            ? floatval($product['wholesale_price']) 
+                            : (floatval($product['unit_price']) * $pieces_in_carton);
+                        
                         $disabled_class = $is_out_of_stock ? 'product-btn-disabled' : '';
-                        $onclick_action = $is_out_of_stock ? '' : "addProductToCart({$product['id']}, '" . htmlspecialchars(addslashes($product['name']), ENT_QUOTES) . "', {$product['unit_price']})";
                         $cursor_style = $is_out_of_stock ? 'cursor: not-allowed; opacity: 0.6;' : '';
                 ?>
                     <div class="product-btn <?php echo $disabled_class; ?>" 
-                         onclick="<?php echo $onclick_action; ?>" 
-                         style="<?php echo $cursor_style; ?>"
-                         title="<?php echo $is_out_of_stock ? 'ክምችት የለም - መሸጥ አይቻልም' : 'ለመሸጥ ይጫኑ'; ?>">
-                        <div class="product-name">
-                            <?php echo htmlspecialchars($product['name']); ?>
-                            <span class="product-price">- <?php echo number_format($product['unit_price'], 2); ?> ETB</span>
+                         style="<?php echo $cursor_style; ?> display: flex; flex-direction: column; gap: 6px; padding: 12px; margin-bottom: 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div>
+                                <strong style="font-size: 15px; color: #2d3748;"><?php echo htmlspecialchars($product['name']); ?></strong>
+                                <div style="font-size: 13px; color: #4a5568; margin-top: 2px;">
+                                    ፍሬ፡ <strong><?php echo number_format($product['unit_price'], 2); ?> ETB</strong>
+                                    <?php if ($has_carton): ?>
+                                    | ካርቶን (<?php echo $pieces_in_carton; ?> ፍሬ)፡ <strong style="color: #2b6cb0;"><?php echo number_format($wholesale_p, 2); ?> ETB</strong>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 5px;">
+                                <span class="product-stock <?php echo $stock_class; ?>"><?php echo htmlspecialchars($stock_text); ?></span>
+                                <button class="edit-icon" onclick="event.stopPropagation(); openEditModal(<?php echo intval($product['id']); ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo floatval($product['unit_price']); ?>, <?php echo floatval($product['buy_price'] ?? 0); ?>, <?php echo floatval($product['wholesale_price'] ?? 0); ?>, <?php echo floatval($product['pieces_per_carton'] ?? 1); ?>)">ይሻሻል</button>
+                            </div>
                         </div>
-                        <div style="display: flex; align-items: center;">
-                            <span class="product-stock <?php echo $stock_class; ?>"><?php echo htmlspecialchars($stock_text); ?></span>
-                            <button class="edit-icon" onclick="event.stopPropagation(); openEditModal(<?php echo intval($product['id']); ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo floatval($product['unit_price']); ?>)">ይሻሻል</button>
+
+                        <?php if (!$is_out_of_stock): ?>
+                        <div style="display: flex; gap: 8px; margin-top: 4px;">
+                            <button type="button" class="btn" style="flex: 1; padding: 6px 10px; font-size: 12px; font-weight: 600; background: #3182ce; color: white; border: none; border-radius: 4px; cursor: pointer;"
+                                    onclick="event.stopPropagation(); addProductToCart(<?php echo $product['id']; ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo $product['unit_price']; ?>, 'piece')">
+                                <i class="fas fa-plus"></i> በፍሬ (<?php echo number_format($product['unit_price'], 0); ?> ETB)
+                            </button>
+                            <?php if ($has_carton): ?>
+                            <button type="button" class="btn" style="flex: 1; padding: 6px 10px; font-size: 12px; font-weight: 600; background: #2b6cb0; color: white; border: none; border-radius: 4px; cursor: pointer;"
+                                    onclick="event.stopPropagation(); addProductToCart(<?php echo $product['id']; ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo $wholesale_p; ?>, 'carton')">
+                                <i class="fas fa-box"></i> በካርቶን (<?php echo number_format($wholesale_p, 0); ?> ETB)
+                            </button>
+                            <?php endif; ?>
                         </div>
+                        <?php endif; ?>
                     </div>
                 <?php 
                     endforeach;
@@ -1561,7 +1604,11 @@ if (isset($_SESSION['error'])) {
         ...p,
         id: parseInt(p.id, 10),
         current_stock: parseFloat(p.current_stock) || 0,
-        unit_price: parseFloat(p.unit_price) || 0
+        unit_price: parseFloat(p.unit_price) || 0,
+        buy_price: parseFloat(p.buy_price) || 0,
+        wholesale_price: parseFloat(p.wholesale_price) || 0,
+        pieces_per_carton: parseFloat(p.pieces_per_carton) || 1,
+        unit: p.unit || 'pcs'
     }));
     let userId = <?php echo intval($user_id); ?>;
     let branchId = <?php echo intval($branch_id); ?>;
@@ -1736,40 +1783,50 @@ if (isset($_SESSION['error'])) {
         }
     }
 
-    function checkStockAvailability(itemName, qtyToAdd) {
-        const product = productsData.find(p => p.name === itemName || p.id === itemName);
+    function getCartTotalPiecesForProduct(productId, excludeIndex = -1) {
+        let sum = 0;
+        transactionItems.forEach((it, idx) => {
+            if (idx !== excludeIndex && it.id === productId) {
+                const mult = (it.sale_type === 'carton') ? (it.pieces_per_carton || 1) : 1;
+                sum += (it.quantity * mult);
+            }
+        });
+        return Math.round(sum * 100) / 100;
+    }
+
+    function checkStockAvailability(productId, qtyToAdd, saleType = 'piece', excludeIndex = -1) {
+        const product = productsData.find(p => p.id === productId);
         if (!product) return { allow: true };
         
-        const existingItem = transactionItems.find(item => item.name === itemName || item.id === product.id);
-        const currentCartQuantity = existingItem ? existingItem.quantity : 0;
-        const totalRequestedQuantity = Math.round((currentCartQuantity + qtyToAdd) * 100) / 100;
+        const piecesPerCarton = (product.pieces_per_carton > 1) ? product.pieces_per_carton : 1;
+        const piecesToAdd = (saleType === 'carton') ? (qtyToAdd * piecesPerCarton) : qtyToAdd;
+        const currentCartPieces = getCartTotalPiecesForProduct(productId, excludeIndex);
+        const totalRequestedPieces = Math.round((currentCartPieces + piecesToAdd) * 100) / 100;
         
-        // A tiny tolerance so decimal rounding (a well-known JavaScript quirk:
-        // e.g. 0.1 + 0.2 is not exactly 0.3) never falsely treats a sale that
-        // exactly matches available stock as "over stock".
         const STOCK_EPSILON = 0.005;
-        if (product.current_stock < totalRequestedQuantity - STOCK_EPSILON) {
+        if (product.current_stock < totalRequestedPieces - STOCK_EPSILON) {
             let availableStock = product.current_stock;
+            let typeText = (saleType === 'carton') ? `${qtyToAdd} ካርቶን (${piecesToAdd} ፍሬ)` : `${qtyToAdd} ፍሬ`;
             let msg = `በቂ ክምችት የለም!\n\n`;
             msg += `ያለው ክምችት: ${availableStock} ${product.unit || 'pcs'}\n`;
-            msg += `በቅርጫት ውስጥ ያለው: ${currentCartQuantity} ${product.unit || 'pcs'}\n`;
-            msg += `ለመጨመር የፈለጉት: ${qtyToAdd} ${product.unit || 'pcs'}\n`;
-            msg += `አጠቃላይ የሚፈለገው: ${totalRequestedQuantity} ${product.unit || 'pcs'}\n\n`;
+            msg += `በቅርጫት ውስጥ ያለው: ${currentCartPieces} ${product.unit || 'pcs'}\n`;
+            msg += `ለመጨመር የፈለጉት: ${typeText}\n`;
+            msg += `አጠቃላይ የሚፈለገው: ${totalRequestedPieces} ${product.unit || 'pcs'}\n\n`;
             msg += `ከክምችት በላይ መሸጥ ይፈልጋሉ?`;
             
             return { 
                 allow: confirm(msg), 
                 message: msg,
                 availableStock: availableStock,
-                currentCart: currentCartQuantity,
-                requestedAdd: qtyToAdd,
-                totalRequested: totalRequestedQuantity
+                currentCart: currentCartPieces,
+                requestedAdd: piecesToAdd,
+                totalRequested: totalRequestedPieces
             };
         }
         return { allow: true };
     }
 
-    function addProductToCart(id, name, price) {
+    function addProductToCart(id, name, price, saleType = 'piece') {
         const numId = parseInt(id, 10);
         const product = productsData.find(p => p.id === numId || p.name === name);
         if (product && product.current_stock <= 0) {
@@ -1777,44 +1834,53 @@ if (isset($_SESSION['error'])) {
             return;
         }
         
-        const existingItem = transactionItems.find(item => item.id === numId || item.name === name);
-        const alreadyInCart = existingItem ? existingItem.quantity : 0;
-        const availableStock = product ? product.current_stock : 1;
-        const remainingStock = availableStock - alreadyInCart;
+        const piecesPerCarton = (product && product.pieces_per_carton > 1) ? product.pieces_per_carton : 1;
+        const cartKey = `${numId}_${saleType}`;
+        const existingItem = transactionItems.find(item => item.cartKey === cartKey);
         
-        // If remaining stock is a fraction (e.g. 0.5kg), add exactly what's available
-        // instead of forcing 1 and popping up overstock permission dialogs
+        // Calculate available stock in terms of this sale type
+        const currentPiecesInCart = getCartTotalPiecesForProduct(numId);
+        const availablePieces = product ? (product.current_stock - currentPiecesInCart) : 1;
+        
         let qty = 1;
-        if (remainingStock > 0.005 && remainingStock < 1) {
-            qty = Math.round(remainingStock * 100) / 100;
-        } else if (availableStock > 0.005 && availableStock < 1 && alreadyInCart === 0) {
-            qty = Math.round(availableStock * 100) / 100;
+        if (saleType === 'carton') {
+            if (availablePieces < piecesPerCarton) {
+                showToast(`ለ 1 ካርቶን በቂ ፍሬ የለም! (ያስፈልጋል: ${piecesPerCarton}፣ ያለው: ${availablePieces})`, 'error');
+                return;
+            }
+        } else {
+            if (availablePieces > 0.005 && availablePieces < 1) {
+                qty = Math.round(availablePieces * 100) / 100;
+            }
         }
         
-        if (qty <= 0 || remainingStock <= 0.005) {
+        if (qty <= 0 || availablePieces <= 0.005) {
             showToast('ክምችት የለም: ' + name, 'error');
             return;
         }
         
-        const stockInfo = checkStockAvailability(name, qty);
+        const stockInfo = checkStockAvailability(numId, qty, saleType);
         
         if (stockInfo.allow) {
-            let existing = transactionItems.find(item => item.id === numId || item.name === name);
-            if (existing) {
-                existing.quantity = Math.round((existing.quantity + qty) * 100) / 100;
-                existing.subtotal = existing.quantity * price;
+            if (existingItem) {
+                existingItem.quantity = Math.round((existingItem.quantity + qty) * 100) / 100;
+                existingItem.subtotal = Math.round(existingItem.quantity * price * 100) / 100;
             } else {
                 transactionItems.push({ 
-                    id: numId || id, 
-                    name, 
-                    price, 
+                    cartKey: cartKey,
+                    id: numId, 
+                    name: name, 
+                    price: price, 
                     quantity: qty, 
-                    subtotal: qty * price 
+                    sale_type: saleType,
+                    pieces_per_carton: piecesPerCarton,
+                    subtotal: Math.round(qty * price * 100) / 100 
                 });
             }
             updateTable(); 
             calculateTotal(); 
-            showToast('ተጨምሯል: ' + name + ' (' + qty + ')', 'success');
+            const unitLabel = (saleType === 'carton') ? 'ካርቶን' : 'ፍሬ';
+            showToast(`ተጨምሯል: ${name} (${qty} ${unitLabel})`, 'success');
             
             if (window.innerWidth <= 768 && currentMobileView !== 'center') {
                 toggleMobileView('center');
@@ -1834,14 +1900,14 @@ if (isset($_SESSION['error'])) {
         }
         
         if (changeAmount > 0) {
-            const stockInfo = checkStockAvailability(item.name, changeAmount);
+            const stockInfo = checkStockAvailability(item.id, changeAmount, item.sale_type, i);
             if (!stockInfo.allow) {
                 return;
             }
         }
         
         transactionItems[i].quantity = newQuantity;
-        transactionItems[i].subtotal = newQuantity * transactionItems[i].price;
+        transactionItems[i].subtotal = Math.round(newQuantity * transactionItems[i].price * 100) / 100;
         updateTable();
         calculateTotal();
     }
@@ -1860,7 +1926,7 @@ if (isset($_SESSION['error'])) {
         const changeAmount = q - currentQty;
         
         if (changeAmount > 0) {
-            const stockInfo = checkStockAvailability(item.name, changeAmount);
+            const stockInfo = checkStockAvailability(item.id, changeAmount, item.sale_type, i);
             if (!stockInfo.allow) {
                 const inputs = document.querySelectorAll('.quantity-controls input');
                 if (inputs[i]) inputs[i].value = currentQty.toFixed(2);
@@ -1869,7 +1935,7 @@ if (isset($_SESSION['error'])) {
         }
         
         transactionItems[i].quantity = q;
-        transactionItems[i].subtotal = q * transactionItems[i].price;
+        transactionItems[i].subtotal = Math.round(q * transactionItems[i].price * 100) / 100;
         updateTable();
         calculateTotal();
     }
@@ -1886,26 +1952,28 @@ if (isset($_SESSION['error'])) {
         } else {
             tbody.innerHTML = '';
             transactionItems.forEach((item, i) => {
-                const product = productsData.find(p => p.name === item.name);
-                const isOverStock = product && item.quantity > product.current_stock + 0.005;
-                const rowClass = isOverStock ? 'stock-warning' : '';
+                const product = productsData.find(p => p.id === item.id || p.name === item.name);
+                const isCarton = (item.sale_type === 'carton');
+                const badgeHtml = isCarton 
+                    ? `<span style="background:#2b6cb0;color:white;font-size:11px;padding:2px 6px;border-radius:4px;margin-left:6px;"><i class="fas fa-box"></i> በካርቶን (${item.pieces_per_carton} ፍሬ)</span>`
+                    : `<span style="background:#3182ce;color:white;font-size:11px;padding:2px 6px;border-radius:4px;margin-left:6px;"><i class="fas fa-cube"></i> በፍሬ</span>`;
                 
-                let row = `<tr class="${rowClass}">`;
-                row += `<td><strong>${escapeHtml(item.name)}</strong>`;
-                if (isOverStock) {
-                    row += `<br><small style="color:#856404;">ክምችት: ${product.current_stock} ${product.unit || 'pcs'}</small>`;
-                }
-                row += `</td>`;
+                let row = `<tr>`;
+                row += `<td><strong>${escapeHtml(item.name)}</strong>${badgeHtml}</td>`;
                 row += `<td><div class="quantity-controls">`;
                 row += `<button onclick="changeQuantity(${i}, -1)">-1</button>`;
-                row += `<button onclick="changeQuantity(${i}, -0.1)">-0.1</button>`;
-                row += `<input type="number" value="${item.quantity.toFixed(2)}" step="0.01" min="0.01" onchange="updateQuantityDirectly(${i}, this.value)">`;
-                row += `<button onclick="changeQuantity(${i}, 0.1)">+0.1</button>`;
+                if (!isCarton) {
+                    row += `<button onclick="changeQuantity(${i}, -0.1)">-0.1</button>`;
+                }
+                row += `<input type="number" value="${item.quantity.toFixed(isCarton ? 0 : 2)}" step="${isCarton ? 1 : 0.01}" min="1" onchange="updateQuantityDirectly(${i}, this.value)">`;
+                if (!isCarton) {
+                    row += `<button onclick="changeQuantity(${i}, 0.1)">+0.1</button>`;
+                }
                 row += `<button onclick="changeQuantity(${i}, 1)">+1</button>`;
                 row += `</div></td>`;
                 row += `<td>${item.price.toFixed(2)} ETB</td>`;
                 row += `<td><strong>${item.subtotal.toFixed(2)} ETB</strong></td>`;
-                row += `<td><button onclick="removeItem(${i})" style="background:linear-gradient(45deg,#f72585,#ff6b6b);color:white;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;"><i class="fas fa-trash"></i> ይሰረዝ</button>`;
+                row += `<td><button onclick="removeItem(${i})" style="background:linear-gradient(45deg,#f72585,#ff6b6b);color:white;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;"><i class="fas fa-trash"></i> ይሰረዝ</button></td>`;
                 row += `</tr>`;
                 
                 tbody.innerHTML += row;
@@ -2046,7 +2114,8 @@ if (isset($_SESSION['error'])) {
                     items.forEach(it => {
                         const p = productsData.find(prod => prod.id === it.id || prod.name === it.name);
                         if (p) {
-                            p.current_stock = Math.max(0, Math.round((p.current_stock - it.quantity) * 100) / 100);
+                            const deductPieces = (it.sale_type === 'carton') ? (it.quantity * (it.pieces_per_carton || p.pieces_per_carton || 1)) : it.quantity;
+                            p.current_stock = Math.max(0, Math.round((p.current_stock - deductPieces) * 100) / 100);
                         }
                     });
 
@@ -2205,17 +2274,45 @@ if (isset($_SESSION['error'])) {
             
             let btn = document.createElement('div'); 
             btn.className = 'product-btn' + (isOutOfStock ? ' product-btn-disabled' : '');
+            btn.style.cssText = (isOutOfStock ? 'cursor:not-allowed;opacity:0.6;' : '') + 'display:flex;flex-direction:column;gap:6px;padding:12px;margin-bottom:8px;';
             
-            if (isOutOfStock) {
-                btn.style.cursor = 'not-allowed';
-                btn.style.opacity = '0.6';
-                btn.title = 'ክምችት የለም - መሸጥ አይቻልም';
-            } else {
-                btn.onclick = function() { addProductToCart(p.id, p.name, p.unit_price); };
-                btn.title = 'ለመሸጥ ይጫኑ';
+            const hasCarton = (p.pieces_per_carton > 1);
+            const cartonPieces = hasCarton ? p.pieces_per_carton : 1;
+            const wholesaleP = (p.wholesale_price > 0) ? p.wholesale_price : (p.unit_price * cartonPieces);
+
+            let buttonsHtml = '';
+            if (!isOutOfStock) {
+                buttonsHtml = `
+                    <div style="display:flex;gap:8px;margin-top:4px;">
+                        <button type="button" class="btn" style="flex:1;padding:6px 10px;font-size:12px;font-weight:600;background:#3182ce;color:white;border:none;border-radius:4px;cursor:pointer;"
+                                onclick="event.stopPropagation(); addProductToCart(${p.id}, '${escapeHtml(p.name)}', ${p.unit_price}, 'piece')">
+                            <i class="fas fa-plus"></i> በፍሬ (${p.unit_price.toFixed(0)} ETB)
+                        </button>
+                        ${hasCarton ? `
+                        <button type="button" class="btn" style="flex:1;padding:6px 10px;font-size:12px;font-weight:600;background:#2b6cb0;color:white;border:none;border-radius:4px;cursor:pointer;"
+                                onclick="event.stopPropagation(); addProductToCart(${p.id}, '${escapeHtml(p.name)}', ${wholesaleP}, 'carton')">
+                            <i class="fas fa-box"></i> በካርቶን (${wholesaleP.toFixed(0)} ETB)
+                        </button>` : ''}
+                    </div>
+                `;
             }
-            
-            btn.innerHTML = `<div class="product-name">${escapeHtml(p.name)} <span class="product-price">- ${p.unit_price.toFixed(2)} ETB</span></div><div style="display:flex;align-items:center;"><span class="product-stock ${sc}">${escapeHtml(st)}</span><button class="edit-icon" onclick="event.stopPropagation(); openEditModal(${p.id}, '${escapeHtml(p.name)}', ${p.unit_price})">ይሻሻል</button></div>`;
+
+            btn.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                    <div>
+                        <strong style="font-size:15px;color:#2d3748;">${escapeHtml(p.name)}</strong>
+                        <div style="font-size:13px;color:#4a5568;margin-top:2px;">
+                            ፍሬ፡ <strong>${p.unit_price.toFixed(2)} ETB</strong>
+                            ${hasCarton ? `| ካርቶን (${cartonPieces} ፍሬ)፡ <strong style="color:#2b6cb0;">${wholesaleP.toFixed(2)} ETB</strong>` : ''}
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:5px;">
+                        <span class="product-stock ${sc}">${escapeHtml(st)}</span>
+                        <button class="edit-icon" onclick="event.stopPropagation(); openEditModal(${p.id}, '${escapeHtml(p.name)}', ${p.unit_price}, ${p.buy_price || 0}, ${wholesaleP}, ${cartonPieces})">ይሻሻል</button>
+                    </div>
+                </div>
+                ${buttonsHtml}
+            `;
             container.appendChild(btn);
         });
         
@@ -2276,27 +2373,41 @@ if (isset($_SESSION['error'])) {
         return d.innerHTML; 
     }
     
-    function openEditModal(id, currentName, currentPrice) {
+    function openEditModal(id, currentName, currentPrice, currentBuyPrice = 0, currentWholesalePrice = 0, currentPiecesPerCarton = 1) {
         const existingModal = document.getElementById('editModalOverlay');
         if (existingModal) existingModal.remove();
         
         const modalHtml = `
             <div id="editModalOverlay" class="edit-modal-overlay">
-                <div class="edit-modal-container">
+                <div class="edit-modal-container" style="max-width: 480px;">
                     <div class="edit-modal-header">
-                        <h3><i class="fas fa-edit"></i> የምርት ማሻሻያ</h3>
+                        <h3><i class="fas fa-edit"></i> የምርት ማሻሻያ (ችርቻሮ እና ጅምላ)</h3>
                         <button class="edit-modal-close" onclick="closeEditModal()">×</button>
                     </div>
                     <div class="edit-modal-body">
                         <div class="edit-form-group">
                             <label><i class="fas fa-tag"></i> የምርት ስም</label>
                             <input type="text" id="editProductName" value="${escapeHtml(currentName)}" placeholder="አዲስ ስም ያስገቡ">
-                            <div class="current-value"><i class="fas fa-info-circle"></i> የአሁኑ ስም: ${escapeHtml(currentName)}</div>
                         </div>
-                        <div class="edit-form-group">
-                            <label><i class="fas fa-money-bill-wave"></i> የምርት ዋጋ (ETB)</label>
-                            <input type="number" id="editProductPrice" value="${currentPrice}" step="0.01" min="0" placeholder="አዲስ ዋጋ ያስገቡ">
-                            <div class="current-value"><i class="fas fa-info-circle"></i> የአሁኑ ዋጋ: ${currentPrice} ETB</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="edit-form-group">
+                                <label><i class="fas fa-shopping-basket"></i> የመግዣ ዋጋ (በፍሬ)</label>
+                                <input type="number" id="editProductBuyPrice" value="${currentBuyPrice}" step="0.01" min="0">
+                            </div>
+                            <div class="edit-form-group">
+                                <label><i class="fas fa-money-bill-wave"></i> የችርቻሮ መሸጫ (በፍሬ)</label>
+                                <input type="number" id="editProductPrice" value="${currentPrice}" step="0.01" min="0">
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="edit-form-group">
+                                <label><i class="fas fa-cubes"></i> በ1 ካርቶን ያለ ፍሬ</label>
+                                <input type="number" id="editProductPiecesPerCarton" value="${currentPiecesPerCarton}" step="1" min="1">
+                            </div>
+                            <div class="edit-form-group">
+                                <label><i class="fas fa-box"></i> የጅምላ መሸጫ (በካርቶን)</label>
+                                <input type="number" id="editProductWholesalePrice" value="${currentWholesalePrice}" step="0.01" min="0">
+                            </div>
                         </div>
                     </div>
                     <div class="edit-modal-footer">
@@ -2323,6 +2434,9 @@ if (isset($_SESSION['error'])) {
     function confirmEdit(id, oldName, oldPrice) {
         const newName = document.getElementById('editProductName').value.trim();
         const newPrice = parseFloat(document.getElementById('editProductPrice').value);
+        const newBuyPrice = parseFloat(document.getElementById('editProductBuyPrice').value) || 0;
+        const newWholesalePrice = parseFloat(document.getElementById('editProductWholesalePrice').value) || 0;
+        const newPiecesPerCarton = parseFloat(document.getElementById('editProductPiecesPerCarton').value) || 1;
         
         if (!newName) {
             alert('እባክዎ የምርት ስም ያስገቡ!');
@@ -2330,22 +2444,16 @@ if (isset($_SESSION['error'])) {
         }
         
         if (isNaN(newPrice) || newPrice <= 0) {
-            alert('እባክዎ ትክክለኛ ዋጋ ያስገቡ!');
-            return;
-        }
-        
-        if (newName === oldName && newPrice === oldPrice) {
-            alert('ምንም ለውጥ አልተደረገም!');
-            closeEditModal();
+            alert('እባክዎ ትክክለኛ የመሸጫ ዋጋ ያስገቡ!');
             return;
         }
         
         let confirmMessage = 'እርግጠኛ ነዎት ማሻሻል ይፈልጋሉ?\n\n';
         confirmMessage += '─────────────────────\n';
-        confirmMessage += `ምርት: ${oldName}\n`;
-        confirmMessage += `አዲስ ስም: ${newName}\n`;
-        confirmMessage += `የአሁኑ ዋጋ: ${oldPrice.toFixed(2)} ETB\n`;
-        confirmMessage += `አዲስ ዋጋ: ${newPrice.toFixed(2)} ETB\n`;
+        confirmMessage += `ምርት: ${newName}\n`;
+        confirmMessage += `የችርቻሮ መሸጫ: ${newPrice.toFixed(2)} ETB\n`;
+        confirmMessage += `የመግዣ ዋጋ: ${newBuyPrice.toFixed(2)} ETB\n`;
+        confirmMessage += `የካርቶን መሸጫ: ${newWholesalePrice.toFixed(2)} ETB (${newPiecesPerCarton} ፍሬ)\n`;
         confirmMessage += '─────────────────────\n';
         confirmMessage += 'ማሻሻሉን ማረጋገጥ ይፈልጋሉ?';
         
@@ -2357,9 +2465,16 @@ if (isset($_SESSION['error'])) {
                 <input type="hidden" name="product_id" value="${id}">
                 <input type="hidden" name="new_name" value="${escapeHtml(newName)}">
                 <input type="hidden" name="new_price" value="${newPrice}">
+                <input type="hidden" name="new_buy_price" value="${newBuyPrice}">
+                <input type="hidden" name="new_wholesale_price" value="${newWholesalePrice}">
+                <input type="hidden" name="new_pieces_per_carton" value="${newPiecesPerCarton}">
                 <input type="hidden" name="edit_item" value="1">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES); ?>">
             `;
+            document.body.appendChild(form);
+            form.submit();
+        }
+    }
             document.body.appendChild(form);
             form.submit();
         }
