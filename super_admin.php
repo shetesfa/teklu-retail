@@ -205,7 +205,8 @@ if($transactions_table_exists) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
-    <title>Super Admin Dashboard - Aleltu POS</title>
+    <title>ሱፐር አድሚን ዳሽቦርድ - አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</title>
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>

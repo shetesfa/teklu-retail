@@ -485,7 +485,7 @@ if ($is_ajax) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image/icon.png">
-    <title>Sales History - Aleltu POS</title>
+    <title>የሽያጭ ታሪክ - አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
@@ -1325,9 +1325,13 @@ if ($is_ajax) {
 
                     let itemsHtml = '';
                     items.forEach(item => {
+                        const isCarton = (item.sale_type === 'carton');
+                        const qVal = parseFloat(item.quantity) || 0;
+                        const pVal = parseFloat(item.pieces_count) || qVal;
+                        const qtyDisplay = isCarton ? `${qVal} ካርቶን (${pVal} ፍሬ)` : `${qVal} ፍሬ`;
                         itemsHtml += `<tr>
                             <td>${escapeHtml(item.product_name)}</td>
-                            <td class="qty">${item.quantity.toFixed(2)}</td>
+                            <td class="qty">${qtyDisplay}</td>
                             <td class="price">${item.unit_price.toFixed(2)}</td>
                             <td class="total">${item.subtotal.toFixed(2)}</td>
                         </tr>`;
@@ -1337,7 +1341,7 @@ if ($is_ajax) {
                         <div class="receipt-container">
                             <div class="receipt-header">
                                 <div class="title">አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
-                                <div class="subtitle">Animal Products Supplier</div>
+                                <div class="subtitle">ጅምላ እና ችርቻሮ ንግድ</div>
                                 <div class="address">Addis Ababa, Ethiopia</div>
                                 <div class="address">Phone: +251 996089048</div>
                             </div>

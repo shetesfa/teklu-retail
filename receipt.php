@@ -167,7 +167,7 @@ mysqli_close($conn);
     <div class="receipt-container">
         <div class="receipt-header">
             <div class="title">አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
-            <div class="subtitle">Animal Products Supplier</div>
+            <div class="subtitle">ጅምላ እና ችርቻሮ ንግድ</div>
             <div class="address">Addis Ababa, Ethiopia</div>
             <div class="address">Phone: +251 996089048</div>
         </div>
@@ -195,16 +195,25 @@ mysqli_close($conn);
             <thead>
                 <tr>
                     <th>ዕቃ</th>
-                    <th class="qty">ብዛት</th>
+                    <th class="qty">ብዛት / ዓይነት</th>
                     <th class="price">ዋጋ</th>
                     <th class="total">ጠቅላላ</th>
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($items as $item): ?>
+                <?php foreach ($items as $item): 
+                    $is_carton = (($item['sale_type'] ?? '') === 'carton');
+                    $qty_num = (float)$item['quantity'];
+                    $pieces = (float)($item['pieces_count'] ?? $qty_num);
+                    if ($is_carton) {
+                        $qty_display = number_format($qty_num, 0) . ' ካርቶን (' . number_format($pieces, 0) . ' ፍሬ)';
+                    } else {
+                        $qty_display = number_format($qty_num, ($qty_num == floor($qty_num) ? 0 : 2)) . ' ፍሬ';
+                    }
+                ?>
                 <tr>
                     <td><?php echo htmlspecialchars($item['product_name']); ?></td>
-                    <td class="qty"><?php echo number_format((float)$item['quantity'], 2); ?></td>
+                    <td class="qty"><?php echo $qty_display; ?></td>
                     <td class="price"><?php echo number_format((float)$item['unit_price'], 2); ?></td>
                     <td class="total"><?php echo number_format((float)$item['subtotal'], 2); ?></td>
                 </tr>

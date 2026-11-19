@@ -44,7 +44,12 @@ if (!$trans_result || mysqli_num_rows($trans_result) == 0) {
 $transaction = mysqli_fetch_assoc($trans_result);
 
 // Fetch items
-$items_sql    = "SELECT product_name, quantity, unit_price, subtotal 
+$items_sql    = "SELECT product_name, quantity, unit_price, subtotal,
+                        COALESCE(sale_type, 'piece') as sale_type,
+                        COALESCE(carton_quantity, 0) as carton_quantity,
+                        COALESCE(pieces_count, quantity) as pieces_count,
+                        COALESCE(buy_price, 0) as buy_price,
+                        COALESCE(item_profit, 0) as item_profit
                  FROM transaction_items 
                  WHERE transaction_id = $transaction_id";
 $items_result = mysqli_query($conn, $items_sql);

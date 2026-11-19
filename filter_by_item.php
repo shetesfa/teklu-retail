@@ -58,8 +58,11 @@ if(!empty($date_to)) {
 // Get item sales data
 $sales_query = "SELECT 
                 ti.product_name,
-                SUM(ti.quantity) as total_quantity,
+                SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
+                SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
                 SUM(ti.subtotal) as total_amount,
+                SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) as total_cost,
+                SUM(COALESCE(ti.item_profit, 0)) as total_profit,
                 COUNT(DISTINCT ti.transaction_id) as transaction_count,
                 '' as location_name
                 FROM transaction_items ti
@@ -71,8 +74,11 @@ $sales_result = mysqli_query($conn, $sales_query);
 
 // Get total summary
 $summary_query = "SELECT 
-                  SUM(ti.quantity) as total_items_sold,
-                  SUM(ti.subtotal) as total_sales_amount
+                  SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons_sold,
+                  SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces_sold,
+                  SUM(ti.subtotal) as total_sales_amount,
+                  SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) as total_cost_amount,
+                  SUM(COALESCE(ti.item_profit, 0)) as total_profit_amount
                   FROM transaction_items ti
                   JOIN transactions t ON ti.transaction_id = t.id
                   $where";
@@ -83,10 +89,12 @@ $summary = mysqli_fetch_assoc($summary_result);
 <html>
 <head>
     <link rel="icon" type="image/jpg" href="image\photo_2026-01-12_07-44-10.jpg">
-    <title>Filter by Item</title>
+    <title>በምርት ማጣሪያ | Filter by Item</title>
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: Arial; background: #f5f5f5; padding: 10px; }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f8fafc; padding: 10px; }
         
         @media(min-width: 600px) {
             body { padding: 20px; }
@@ -95,8 +103,9 @@ $summary = mysqli_fetch_assoc($summary_result);
         .header {
             background: white;
             padding: 15px;
-            border-radius: 10px;
+            border-radius: 12px;
             margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
         }
 
         @media(min-width: 600px) {
@@ -360,39 +369,55 @@ $summary = mysqli_fetch_assoc($summary_result);
     </form>
     
     <?php if(!empty($item_name) || $location_filter > 0 || !empty($date_from)): ?>
-        <!-- Summary -->
-        <div class="summary-cards">
-            <div class="card">
-                <h3>Total Items Sold</h3>
-                <div class="value"><?php echo number_format($summary['total_items_sold'] ?? 0); ?></div>
-                <p>Units</p>
+        <!-- Summary Cards -->
+        <div class="summary-cards" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+            <div class="card" style="border-top: 4px solid #3b82f6;">
+                <h3>📦 የተሸጠ ካርቶን</h3>
+                <div class="value" style="color: #3b82f6;"><?php echo number_format($summary['total_cartons_sold'] ?? 0); ?></div>
+                <p>ካርቶን (Cartons)</p>
             </div>
             
-            <div class="card">
-                <h3>Total Sales Amount</h3>
-                <div class="value"><?php echo number_format($summary['total_sales_amount'] ?? 0, 2); ?> ETB</div>
-                <p>From filtered items</p>
+            <div class="card" style="border-top: 4px solid #8b5cf6;">
+                <h3>🔢 የተሸጠ ፍሬ</h3>
+                <div class="value" style="color: #8b5cf6;"><?php echo number_format($summary['total_pieces_sold'] ?? 0); ?></div>
+                <p>ጠቅላላ ፍሬ (Pieces)</p>
+            </div>
+
+            <div class="card" style="border-top: 4px solid #10b981;">
+                <h3>💰 ጠቅላላ ሽያጭ</h3>
+                <div class="value" style="color: #10b981;"><?php echo number_format($summary['total_sales_amount'] ?? 0, 2); ?></div>
+                <p>ብር (Revenue)</p>
+            </div>
+
+            <div class="card" style="border-top: 4px solid #64748b;">
+                <h3>📉 የመግዣ ወጪ</h3>
+                <div class="value" style="color: #64748b;"><?php echo number_format($summary['total_cost_amount'] ?? 0, 2); ?></div>
+                <p>ብር (Cost of Goods)</p>
             </div>
             
-            <div class="card">
-                <h3>Unique Items</h3>
-                <div class="value"><?php echo mysqli_num_rows($sales_result); ?></div>
-                <p>Different products</p>
+            <div class="card" style="border-top: 4px solid #f59e0b;">
+                <h3>✨ የተጣራ ትርፍ</h3>
+                <div class="value" style="color: <?php echo (($summary['total_profit_amount'] ?? 0) >= 0) ? '#059669' : '#dc2626'; ?>;">
+                    <?php echo number_format($summary['total_profit_amount'] ?? 0, 2); ?>
+                </div>
+                <p>ብር (Net Profit)</p>
             </div>
         </div>
         
         <!-- Results Table -->
         <?php if(mysqli_num_rows($sales_result) > 0): ?>
-            <h2>Item Sales Details</h2>
+            <h2>የእቃዎች ሽያጭ እና ትርፍ ዝርዝር (Item Sales &amp; Profit Details)</h2>
             <table>
                 <thead>
                     <tr>
-                        <th>Item Name</th>
-                        <th>Location</th>
-                        <th>Quantity Sold</th>
-                        <th>Total Amount</th>
-                        <th>Transactions</th>
-                        <th>Performance</th>
+                        <th>የምርት ስም (Item Name)</th>
+                        <th style="text-align:right;">የተሸጠ ካርቶን</th>
+                        <th style="text-align:right;">የተሸጠ ፍሬ</th>
+                        <th style="text-align:right;">ጠቅላላ ሽያጭ</th>
+                        <th style="text-align:right;">የመግዣ ወጪ</th>
+                        <th style="text-align:right;">የተጣራ ትርፍ</th>
+                        <th style="text-align:center;">ግብይቶች</th>
+                        <th>ንፅፅር</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -411,16 +436,28 @@ $summary = mysqli_fetch_assoc($summary_result);
                         $percentage = $max_amount > 0 ? ($row['total_amount'] / $max_amount) * 100 : 0;
                     ?>
                     <tr>
-                        <td class="item-name"><?php echo htmlspecialchars($row['product_name']); ?></td>
-                        <td><?php echo $row['location_name']; ?></td>
-                        <td><strong><?php echo $row['total_quantity']; ?></strong> units</td>
-                        <td style="font-weight:bold;color:#27ae60;"><?php echo number_format($row['total_amount'], 2); ?> ETB</td>
-                        <td><?php echo $row['transaction_count']; ?> sales</td>
+                        <td class="item-name"><strong><?php echo htmlspecialchars($row['product_name']); ?></strong></td>
+                        <td style="text-align:right; font-weight:600; color:#3b82f6;">
+                            <?php echo number_format($row['total_cartons']); ?> ካርቶን
+                        </td>
+                        <td style="text-align:right; font-weight:600;">
+                            <?php echo number_format($row['total_pieces']); ?> ፍሬ
+                        </td>
+                        <td style="text-align:right; font-weight:bold; color:#10b981;">
+                            <?php echo number_format($row['total_amount'], 2); ?> ብር
+                        </td>
+                        <td style="text-align:right; color:#64748b;">
+                            <?php echo number_format($row['total_cost'], 2); ?> ብር
+                        </td>
+                        <td style="text-align:right; font-weight:800; color:<?php echo $row['total_profit'] >= 0 ? '#059669' : '#dc2626'; ?>;">
+                            <?php echo number_format($row['total_profit'], 2); ?> ብር
+                        </td>
+                        <td style="text-align:center;"><?php echo $row['transaction_count']; ?></td>
                         <td>
                             <div class="progress-bar">
                                 <div class="progress-fill" style="width: <?php echo $percentage; ?>%"></div>
                             </div>
-                            <small><?php echo number_format($percentage, 1); ?>% of top item</small>
+                            <small><?php echo number_format($percentage, 1); ?>% of top</small>
                         </td>
                     </tr>
                     <?php endwhile; ?>
@@ -429,7 +466,7 @@ $summary = mysqli_fetch_assoc($summary_result);
             
             <!-- Export Button -->
             <div style="text-align:center;margin-top:20px;">
-                <a href="export_item_report.php?item=<?php echo urlencode($item_name); ?>&date_from=<?php echo urlencode($date_from); ?>&date_to=<?php echo urlencode($date_to); ?>&branch_id=<?php echo $current_branch_id; ?>" style="background:#9b59b6;color:white;padding:12px 25px;border:none;border-radius:6px;cursor:pointer;font-size:16px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:bold;">
+                <a href="export_item_report.php?item=<?php echo urlencode($item_name); ?>&date_from=<?php echo urlencode($date_from); ?>&date_to=<?php echo urlencode($date_to); ?>&branch_id=<?php echo $current_branch_id; ?>" style="background:linear-gradient(135deg, #10b981, #059669);color:white;padding:12px 25px;border:none;border-radius:8px;cursor:pointer;font-size:16px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:bold;box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);">
                     📊 Export Item Report (.xlsx)
                 </a>
             </div>

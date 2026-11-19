@@ -99,9 +99,13 @@ $query = "SELECT
             t.payment_method,
             t.seller_name,
             ti.product_name,
+            ti.sale_type,
             ti.quantity,
+            ti.pieces_count,
+            ti.buy_price,
             ti.unit_price,
-            ti.subtotal
+            ti.subtotal,
+            ti.item_profit
           FROM transactions t
           INNER JOIN transaction_items ti ON t.id = ti.transaction_id
           WHERE DATE(t.transaction_date) = '$target_greg'
@@ -112,6 +116,10 @@ $result = mysqli_query($conn, $query);
 
 $all_rows = [];
 $daily_total = 0;
+$daily_cost = 0;
+$daily_profit = 0;
+$daily_cartons = 0;
+$daily_pieces = 0;
 $total_qty_sold = 0;
 $product_summary = [];
 
@@ -119,20 +127,45 @@ if ($result) {
     while ($row = mysqli_fetch_assoc($result)) {
         $row['eth_time'] = get_ethiopian_time_display($row['transaction_date']);
         $row['greg_time'] = date('h:i A', strtotime($row['transaction_date']));
+
+        $qty = (float)$row['quantity'];
+        $pieces = (float)($row['pieces_count'] ?? $qty);
+        $sub = (float)$row['subtotal'];
+        $buy_price = (float)($row['buy_price'] ?? 0);
+        $cost = $buy_price * $pieces;
+        $profit = isset($row['item_profit']) ? (float)$row['item_profit'] : ($sub - $cost);
+        $is_carton = ($row['sale_type'] === 'carton');
+        $carton_val = $is_carton ? $qty : 0;
+
+        $row['calc_cost'] = $cost;
+        $row['calc_profit'] = $profit;
+        $row['calc_carton'] = $carton_val;
+        $row['calc_pieces'] = $pieces;
+
         $all_rows[] = $row;
-        $daily_total += (float)$row['subtotal'];
-        $total_qty_sold += (float)$row['quantity'];
+        $daily_total += $sub;
+        $daily_cost += $cost;
+        $daily_profit += $profit;
+        $daily_cartons += $carton_val;
+        $daily_pieces += $pieces;
+        $total_qty_sold += $pieces;
 
         $pname = $row['product_name'];
         if (!isset($product_summary[$pname])) {
             $product_summary[$pname] = [
-                'total_qty' => 0,
+                'total_cartons' => 0,
+                'total_pieces' => 0,
                 'total_amount' => 0,
+                'total_cost' => 0,
+                'total_profit' => 0,
                 'tx_count' => 0
             ];
         }
-        $product_summary[$pname]['total_qty'] += (float)$row['quantity'];
-        $product_summary[$pname]['total_amount'] += (float)$row['subtotal'];
+        $product_summary[$pname]['total_cartons'] += $carton_val;
+        $product_summary[$pname]['total_pieces'] += $pieces;
+        $product_summary[$pname]['total_amount'] += $sub;
+        $product_summary[$pname]['total_cost'] += $cost;
+        $product_summary[$pname]['total_profit'] += $profit;
         $product_summary[$pname]['tx_count']++;
     }
 }
@@ -149,17 +182,32 @@ if (isset($_GET['export_excel'])) {
     $sheet1 = $spreadsheet->getActiveSheet();
     $sheet1->setTitle('የዕለቱ ግብይቶች');
 
-    $colCount1 = 9;
-    $widths1 = [14, 18, 14, 20, 16, 24, 14, 16, 18];
+    $colCount1 = 14;
+    $widths1 = [14, 18, 14, 18, 14, 24, 14, 14, 14, 16, 16, 18, 18, 18];
     foreach ($widths1 as $i => $w) {
         $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
         $sheet1->getColumnDimension($colLetter)->setWidth($w);
     }
 
     $dateBannerText = "የኢትዮጵያ ቀን: $eth_date_display   |   Gregorian: $target_greg";
-    $nextRow1 = renderExcelBannerReal($sheet1, 'የዕለታዊ ግብይቶች ሪፖርት (Daily Transactions)', $branch_name, $dateBannerText, 1, $colCount1);
+    $nextRow1 = renderExcelBannerReal($sheet1, 'የዕለታዊ ግብይቶች እና ትርፍ ሪፖርት (Daily Transactions & Profit)', $branch_name, $dateBannerText, 1, $colCount1);
 
-    $headers1 = ['ደረሰኝ #', 'የኢትዮጵያ ሰዓት', 'ግሪጎሪያን ሰዓት', 'ሻጭ', 'የክፍያ ዘዴ', 'ምርት (Product)', 'ብዛት', 'ነጠላ ዋጋ (ብር)', 'ጠቅላላ ዋጋ (ብር)'];
+    $headers1 = [
+        'ደረሰኝ #', 
+        'የኢትዮጵያ ሰዓት', 
+        'ግሪጎሪያን ሰዓት', 
+        'ሻጭ', 
+        'የክፍያ ዘዴ', 
+        'ምርት (Product)', 
+        'የሽያጭ ዓይነት',
+        'የተሸጠ መጠን', 
+        'ጠቅላላ ፍሬ',
+        'መግዣ ዋጋ (ብር)',
+        'ነጠላ ዋጋ (ብር)', 
+        'ጠቅላላ ዋጋ (ብር)',
+        'የመግዣ ወጪ (ብር)',
+        'የተጣራ ትርፍ (ብር)'
+    ];
     foreach ($headers1 as $i => $label) {
         $sheet1->setCellValue([$i + 1, $nextRow1], $label);
     }
@@ -167,19 +215,29 @@ if (isset($_GET['export_excel'])) {
     $r1 = $nextRow1 + 1;
 
     foreach ($all_rows as $row) {
+        $saleTypeAm = ($row['sale_type'] === 'carton') ? 'በካርቶን' : 'በፍሬ';
         $sheet1->setCellValue([1, $r1], '#' . str_pad($row['id'], 6, '0', STR_PAD_LEFT));
         $sheet1->setCellValue([2, $r1], $row['eth_time']);
         $sheet1->setCellValue([3, $r1], $row['greg_time']);
         $sheet1->setCellValue([4, $r1], $row['seller_name']);
         $sheet1->setCellValue([5, $r1], ucfirst($row['payment_method']));
         $sheet1->setCellValue([6, $r1], $row['product_name']);
-        $sheet1->setCellValue([7, $r1], (float)$row['quantity']);
-        $sheet1->setCellValue([8, $r1], (float)$row['unit_price']);
-        $sheet1->setCellValue([9, $r1], (float)$row['subtotal']);
+        $sheet1->setCellValue([7, $r1], $saleTypeAm);
+        $sheet1->setCellValue([8, $r1], (float)$row['quantity']);
+        $sheet1->setCellValue([9, $r1], (float)$row['calc_pieces']);
+        $sheet1->setCellValue([10, $r1], (float)($row['buy_price'] ?? 0));
+        $sheet1->setCellValue([11, $r1], (float)$row['unit_price']);
+        $sheet1->setCellValue([12, $r1], (float)$row['subtotal']);
+        $sheet1->setCellValue([13, $r1], (float)$row['calc_cost']);
+        $sheet1->setCellValue([14, $r1], (float)$row['calc_profit']);
 
-        $sheet1->getStyle([7, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet1->getStyle([8, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet1->getStyle([9, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet1->getStyle([10, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet1->getStyle([11, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet1->getStyle([12, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet1->getStyle([13, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet1->getStyle([14, $r1])->getNumberFormat()->setFormatCode('#,##0.00');
 
         styleExcelDataRow($sheet1, $r1, $colCount1, ($r1 % 2 === 0));
         $r1++;
@@ -187,14 +245,17 @@ if (isset($_GET['export_excel'])) {
 
     // Grand total row for Sheet 1
     $sheet1->setCellValue([1, $r1], 'ጠቅላላ የዕለቱ ድምር (TOTAL)');
-    $sheet1->setCellValue([7, $r1], (float)$total_qty_sold);
-    $sheet1->setCellValue([9, $r1], (float)$daily_total);
+    $sheet1->setCellValue([8, $r1], (float)$daily_cartons);
+    $sheet1->setCellValue([9, $r1], (float)$daily_pieces);
+    $sheet1->setCellValue([12, $r1], (float)$daily_total);
+    $sheet1->setCellValue([13, $r1], (float)$daily_cost);
+    $sheet1->setCellValue([14, $r1], (float)$daily_profit);
 
     for ($c = 1; $c <= $colCount1; $c++) {
         $cell = $sheet1->getCell([$c, $r1]);
         $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
         $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
-        if ($c == 7 || $c == 9) {
+        if ($c == 8 || $c == 9 || $c >= 12) {
             $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
         }
     }
@@ -204,16 +265,24 @@ if (isset($_GET['export_excel'])) {
         $sheet2 = $spreadsheet->createSheet();
         $sheet2->setTitle('የምርት ሽያጭ ማጠቃለያ');
 
-        $colCount2 = 4;
-        $widths2 = [26, 18, 20, 14];
+        $colCount2 = 7;
+        $widths2 = [26, 16, 18, 18, 18, 18, 14];
         foreach ($widths2 as $i => $w) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
             $sheet2->getColumnDimension($colLetter)->setWidth($w);
         }
 
-        $nextRow2 = renderExcelBannerReal($sheet2, 'የዕለቱ የምርት ሽያጭ ማጠቃለያ (Product Summary)', $branch_name, $dateBannerText, 1, $colCount2);
+        $nextRow2 = renderExcelBannerReal($sheet2, 'የዕለቱ የምርት ሽያጭ እና ትርፍ ማጠቃለያ (Product Summary)', $branch_name, $dateBannerText, 1, $colCount2);
 
-        $headers2 = ['ምርት (Product)', 'የተሸጠ ብዛት', 'ጠቅላላ ሽያጭ (ብር)', 'ግብይቶች'];
+        $headers2 = [
+            'ምርት (Product)', 
+            'የተሸጠ ካርቶን', 
+            'የተሸጠ ፍሬ (ጠቅላላ)', 
+            'ጠቅላላ ሽያጭ (ብር)', 
+            'የመግዣ ወጪ (ብር)', 
+            'የተጣራ ትርፍ (ብር)', 
+            'ግብይቶች'
+        ];
         foreach ($headers2 as $i => $label) {
             $sheet2->setCellValue([$i + 1, $nextRow2], $label);
         }
@@ -222,12 +291,18 @@ if (isset($_GET['export_excel'])) {
 
         foreach ($product_summary as $pname => $pdata) {
             $sheet2->setCellValue([1, $r2], $pname);
-            $sheet2->setCellValue([2, $r2], (float)$pdata['total_qty']);
-            $sheet2->setCellValue([3, $r2], (float)$pdata['total_amount']);
-            $sheet2->setCellValue([4, $r2], (int)$pdata['tx_count']);
+            $sheet2->setCellValue([2, $r2], (float)$pdata['total_cartons']);
+            $sheet2->setCellValue([3, $r2], (float)$pdata['total_pieces']);
+            $sheet2->setCellValue([4, $r2], (float)$pdata['total_amount']);
+            $sheet2->setCellValue([5, $r2], (float)$pdata['total_cost']);
+            $sheet2->setCellValue([6, $r2], (float)$pdata['total_profit']);
+            $sheet2->setCellValue([7, $r2], (int)$pdata['tx_count']);
 
             $sheet2->getStyle([2, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
             $sheet2->getStyle([3, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet2->getStyle([4, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet2->getStyle([5, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet2->getStyle([6, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
 
             styleExcelDataRow($sheet2, $r2, $colCount2, ($r2 % 2 === 0));
             $r2++;
@@ -235,15 +310,18 @@ if (isset($_GET['export_excel'])) {
 
         // Summary total row
         $sheet2->setCellValue([1, $r2], 'ድምር (TOTAL)');
-        $sheet2->setCellValue([2, $r2], (float)$total_qty_sold);
-        $sheet2->setCellValue([3, $r2], (float)$daily_total);
-        $sheet2->setCellValue([4, $r2], count($all_rows));
+        $sheet2->setCellValue([2, $r2], (float)$daily_cartons);
+        $sheet2->setCellValue([3, $r2], (float)$daily_pieces);
+        $sheet2->setCellValue([4, $r2], (float)$daily_total);
+        $sheet2->setCellValue([5, $r2], (float)$daily_cost);
+        $sheet2->setCellValue([6, $r2], (float)$daily_profit);
+        $sheet2->setCellValue([7, $r2], count($all_rows));
 
         for ($c = 1; $c <= $colCount2; $c++) {
             $cell = $sheet2->getCell([$c, $r2]);
             $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
             $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
-            if ($c == 2 || $c == 3) {
+            if ($c >= 2 && $c <= 6) {
                 $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
             }
         }
@@ -722,24 +800,34 @@ if (isset($_GET['export_excel'])) {
             <span class="stat-label" style="color:#1D4ED8;"><i class="fas fa-cubes"></i> የተሸጡ ዕቃዎች <i class="fas fa-search" style="font-size:10px; margin-left:4px;"></i></span>
             <span class="stat-val" style="color:#1E40AF;"><?php echo count($all_rows); ?> <small style="font-size:11px; font-weight:normal; color:#2563EB; text-decoration:underline;">(ዝርዝር &rarr;)</small></span>
         </div>
-        <div class="stat-card">
-            <span class="stat-label"><i class="fas fa-layer-group" style="color:#059669;"></i> ጠቅላላ ብዛት (Qty)</span>
-            <span class="stat-val" style="color:#059669;"><?php echo number_format($total_qty_sold, 2); ?></span>
+        <div class="stat-card" style="border-top: 3px solid #3b82f6;">
+            <span class="stat-label"><i class="fas fa-box" style="color:#3b82f6;"></i> የተሸጠ ካርቶን</span>
+            <span class="stat-val" style="color:#3b82f6;"><?php echo number_format($daily_cartons, 2); ?></span>
         </div>
-        <div class="stat-card">
-            <span class="stat-label"><i class="fas fa-coins" style="color:#10B981;"></i> ጠቅላላ ገቢ (Total Revenue)</span>
+        <div class="stat-card" style="border-top: 3px solid #8b5cf6;">
+            <span class="stat-label"><i class="fas fa-layer-group" style="color:#8b5cf6;"></i> ጠቅላላ ፍሬ</span>
+            <span class="stat-val" style="color:#8b5cf6;"><?php echo number_format($daily_pieces, 2); ?></span>
+        </div>
+        <div class="stat-card" style="border-top: 3px solid #10B981;">
+            <span class="stat-label"><i class="fas fa-coins" style="color:#10B981;"></i> ጠቅላላ ገቢ</span>
             <span class="stat-val" style="color:#10B981;"><?php echo number_format($daily_total, 2); ?> <small style="font-size:12px; font-weight:600;">ብር</small></span>
         </div>
-        <div class="stat-card">
-            <span class="stat-label"><i class="fas fa-calendar" style="color:#7C3AED;"></i> የተመረጠው ቀን</span>
-            <span class="stat-val" style="font-size:14px; color:#475569;"><?php echo $eth_date_display; ?></span>
+        <div class="stat-card" style="border-top: 3px solid #64748b;">
+            <span class="stat-label"><i class="fas fa-arrow-down" style="color:#64748b;"></i> የመግዣ ወጪ</span>
+            <span class="stat-val" style="color:#64748b;"><?php echo number_format($daily_cost, 2); ?> <small style="font-size:12px; font-weight:600;">ብር</small></span>
+        </div>
+        <div class="stat-card" style="border-top: 3px solid #f59e0b; background:#fefce8;">
+            <span class="stat-label"><i class="fas fa-chart-line" style="color:#d97706;"></i> የተጣራ ትርፍ</span>
+            <span class="stat-val" style="color:<?php echo $daily_profit >= 0 ? '#059669' : '#dc2626'; ?>;">
+                <?php echo number_format($daily_profit, 2); ?> <small style="font-size:12px; font-weight:600;">ብር</small>
+            </span>
         </div>
     </div>
 
     <!-- Selected Day Transactions Table -->
     <div class="tbl-card">
         <div style="padding: 14px 18px; background: var(--primary); color: var(--accent-gold); font-weight: 800; font-size: 15px; display: flex; justify-content: space-between; align-items: center;">
-            <span><i class="fas fa-list-check"></i> የዕለቱ ግብይቶች ዝርዝር (Transactions List)</span>
+            <span><i class="fas fa-list-check"></i> የዕለቱ ግብይቶች እና ትርፍ ዝርዝር (Transactions &amp; Profit)</span>
             <span style="font-size: 13px; color: #fff; font-weight: 600;">ድምር: <?php echo count($all_rows); ?> ግብይቶች</span>
         </div>
         <div class="tbl-wrap">
@@ -751,22 +839,27 @@ if (isset($_GET['export_excel'])) {
                         <th>ሻጭ</th>
                         <th>የክፍያ ዘዴ</th>
                         <th>ምርት (Product)</th>
-                        <th class="text-right">ብዛት</th>
+                        <th style="text-align:center;">ዓይነት</th>
+                        <th class="text-right">የተሸጠ መጠን</th>
+                        <th class="text-right">ጠቅላላ ፍሬ</th>
                         <th class="text-right">ነጠላ ዋጋ (ብር)</th>
                         <th class="text-right">ጠቅላላ ዋጋ (ብር)</th>
+                        <th class="text-right">የተጣራ ትርፍ (ብር)</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($all_rows)): ?>
                     <tr>
-                        <td colspan="8" style="text-align: center; padding: 45px; color: #94A3B8;">
+                        <td colspan="11" style="text-align: center; padding: 45px; color: #94A3B8;">
                             <i class="fas fa-inbox" style="font-size: 44px; margin-bottom: 12px; display: block; color:#CBD5E1;"></i>
                             <b>በዚህ ቀን ምንም ግብይት አልተመዘገበም</b>
                             <div style="font-size: 12px; margin-top: 4px;"><?php echo $eth_date_display; ?> (Gregorian: <?php echo $target_greg; ?>)</div>
                         </td>
                     </tr>
                     <?php else: ?>
-                        <?php foreach ($all_rows as $row): ?>
+                        <?php foreach ($all_rows as $row): 
+                            $saleTypeAm = ($row['sale_type'] === 'carton') ? 'በካርቶን' : 'በፍሬ';
+                        ?>
                         <tr>
                             <td><strong style="color:var(--accent);">#<?php echo str_pad($row['id'], 6, '0', STR_PAD_LEFT); ?></strong></td>
                             <td>
@@ -780,16 +873,27 @@ if (isset($_GET['export_excel'])) {
                                 </span>
                             </td>
                             <td><strong style="color:var(--primary);"><?php echo htmlspecialchars($row['product_name']); ?></strong></td>
-                            <td class="text-right"><?php echo number_format($row['quantity'], 2); ?></td>
+                            <td style="text-align:center;">
+                                <span style="background:<?php echo $row['sale_type'] === 'carton' ? '#dbeafe' : '#f3e8ff'; ?>; color:<?php echo $row['sale_type'] === 'carton' ? '#1e40af' : '#6b21a8'; ?>; padding:3px 8px; border-radius:12px; font-weight:700; font-size:11.5px;">
+                                    <?php echo $saleTypeAm; ?>
+                                </span>
+                            </td>
+                            <td class="text-right" style="font-weight:700;"><?php echo number_format($row['quantity'], 2); ?></td>
+                            <td class="text-right"><?php echo number_format($row['calc_pieces'], 2); ?></td>
                             <td class="text-right"><?php echo number_format($row['unit_price'], 2); ?></td>
                             <td class="text-right"><strong style="color:#059669;"><?php echo number_format($row['subtotal'], 2); ?></strong></td>
+                            <td class="text-right" style="font-weight:800; color:<?php echo $row['calc_profit'] >= 0 ? '#059669' : '#dc2626'; ?>;">
+                                <?php echo number_format($row['calc_profit'], 2); ?>
+                            </td>
                         </tr>
                         <?php endforeach; ?>
                         <tr class="total-row">
-                            <td colspan="5" class="text-right">ጠቅላላ የዕለቱ ድምር (TOTAL):</td>
-                            <td class="text-right"><?php echo number_format($total_qty_sold, 2); ?></td>
+                            <td colspan="6" class="text-right">ጠቅላላ የዕለቱ ድምር (TOTAL):</td>
+                            <td class="text-right"><?php echo number_format($daily_cartons, 2); ?></td>
+                            <td class="text-right"><?php echo number_format($daily_pieces, 2); ?></td>
                             <td></td>
                             <td class="text-right"><?php echo number_format($daily_total, 2); ?> ብር</td>
+                            <td class="text-right" style="color:#059669; font-weight:900;"><?php echo number_format($daily_profit, 2); ?> ብር</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>
@@ -870,40 +974,68 @@ if (isset($_GET['export_excel'])) {
                     <thead>
                         <tr style="background:var(--primary-light); color:var(--accent-gold);">
                             <th style="padding:10px 12px; text-align:left;">ምርት (Product)</th>
-                            <th style="padding:10px 12px; text-align:right;">የተሸጠ ብዛት</th>
-                            <th style="padding:10px 12px; text-align:right;">ጠቅላላ ዋጋ (ብር)</th>
+                            <th style="padding:10px 12px; text-align:right;">ካርቶን</th>
+                            <th style="padding:10px 12px; text-align:right;">ፍሬ</th>
+                            <th style="padding:10px 12px; text-align:right;">ገቢ (ብር)</th>
+                            <th style="padding:10px 12px; text-align:right;">ወጪ (ብር)</th>
+                            <th style="padding:10px 12px; text-align:right;">ትርፍ (ብር)</th>
+                            <th style="padding:10px 12px; text-align:center;">Tx</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($product_summary)): ?>
                         <tr>
-                            <td colspan="3" style="text-align:center; padding:30px; color:#94A3B8;">በዚህ ቀን ምንም ዕቃ አልተሸጠም</td>
+                            <td colspan="7" style="text-align:center; padding:30px; color:#94A3B8;">በዚህ ቀን ምንም ዕቃ አልተሸጠም</td>
                         </tr>
                         <?php else: ?>
                             <?php 
-                            $grand_qty = 0;
-                            $grand_amt = 0;
+                            $grand_m_carton = 0;
+                            $grand_m_pieces = 0;
+                            $grand_m_amt = 0;
+                            $grand_m_cost = 0;
+                            $grand_m_profit = 0;
+                            $grand_m_tx = 0;
                             foreach ($product_summary as $pname => $pdata): 
-                                $grand_qty += $pdata['total_qty'];
-                                $grand_amt += $pdata['total_amount'];
+                                $grand_m_carton += $pdata['total_cartons'];
+                                $grand_m_pieces += $pdata['total_pieces'];
+                                $grand_m_amt += $pdata['total_amount'];
+                                $grand_m_cost += $pdata['total_cost'];
+                                $grand_m_profit += $pdata['total_profit'];
+                                $grand_m_tx += $pdata['tx_count'];
                             ?>
                             <tr>
                                 <td style="padding:10px 12px; font-weight:700; color:var(--text);">
                                     <i class="fas fa-cube" style="color:var(--accent); margin-right:6px;"></i>
                                     <?php echo htmlspecialchars($pname); ?>
                                 </td>
-                                <td style="padding:10px 12px; text-align:right; font-weight:800;">
-                                    <?php echo number_format($pdata['total_qty'], 2); ?>
+                                <td style="padding:10px 12px; text-align:right; font-weight:700; color:#2563eb;">
+                                    <?php echo number_format($pdata['total_cartons'], 2); ?>
+                                </td>
+                                <td style="padding:10px 12px; text-align:right; font-weight:700;">
+                                    <?php echo number_format($pdata['total_pieces'], 2); ?>
                                 </td>
                                 <td style="padding:10px 12px; text-align:right; font-weight:800; color:#059669;">
                                     <?php echo number_format($pdata['total_amount'], 2); ?>
+                                </td>
+                                <td style="padding:10px 12px; text-align:right; color:#64748b;">
+                                    <?php echo number_format($pdata['total_cost'], 2); ?>
+                                </td>
+                                <td style="padding:10px 12px; text-align:right; font-weight:800; color:<?php echo $pdata['total_profit'] >= 0 ? '#059669' : '#dc2626'; ?>;">
+                                    <?php echo number_format($pdata['total_profit'], 2); ?>
+                                </td>
+                                <td style="padding:10px 12px; text-align:center;">
+                                    <?php echo $pdata['tx_count']; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <tr style="background:#FEF3C7; font-weight:800;">
                                 <td style="padding:12px; color:#78350F;">ጠቅላላ ድምር:</td>
-                                <td style="padding:12px; text-align:right; color:#78350F; font-size:14px;"><?php echo number_format($grand_qty, 2); ?></td>
-                                <td style="padding:12px; text-align:right; color:#059669; font-size:15px;"><?php echo number_format($grand_amt, 2); ?> ብር</td>
+                                <td style="padding:12px; text-align:right; color:#1e40af;"><?php echo number_format($grand_m_carton, 2); ?></td>
+                                <td style="padding:12px; text-align:right; color:#78350F;"><?php echo number_format($grand_m_pieces, 2); ?></td>
+                                <td style="padding:12px; text-align:right; color:#059669; font-size:14px;"><?php echo number_format($grand_m_amt, 2); ?></td>
+                                <td style="padding:12px; text-align:right; color:#64748b; font-size:14px;"><?php echo number_format($grand_m_cost, 2); ?></td>
+                                <td style="padding:12px; text-align:right; color:#059669; font-size:14px;"><?php echo number_format($grand_m_profit, 2); ?></td>
+                                <td style="padding:12px; text-align:center;"><?php echo $grand_m_tx; ?></td>
                             </tr>
                         <?php endif; ?>
                     </tbody>

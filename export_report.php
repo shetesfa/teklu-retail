@@ -117,16 +117,18 @@ if ($view == 'overview') {
 }
 elseif ($view == 'products') {
     // Top Products Report
-    fputcsv($output, ['ከፍተኛ ሽያጭ ምርቶች', $period_text]);
+    fputcsv($output, ['ከፍተኛ ሽያጭ እና ትርፍ ምርቶች', $period_text]);
     fputcsv($output, []);
-    fputcsv($output, ['ደረጃ', 'ምርት', 'የተሸጠበት ጊዜ', 'ጠቅላላ ብዛት', 'ጠቅላላ ገቢ', 'አማካይ ዋጋ']);
+    fputcsv($output, ['ደረጃ', 'ምርት', 'የተሸጠ ካርቶን', 'የተሸጠ ፍሬ', 'ጠቅላላ ገቢ (ብር)', 'የመግዣ ወጪ (ብር)', 'የተጣራ ትርፍ (ብር)', 'የሽያጭ ጊዜ']);
     
     $query = "SELECT 
         ti.product_name,
         COUNT(DISTINCT t.id) as times_sold,
-        SUM(ti.quantity) as total_quantity,
+        SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
+        SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
         SUM(ti.subtotal) as total_revenue,
-        AVG(ti.unit_price) as avg_price
+        SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) as total_cost,
+        SUM(COALESCE(ti.item_profit, 0)) as total_profit
         FROM transactions t
         JOIN transaction_items ti ON t.id = ti.transaction_id
         WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -141,10 +143,12 @@ elseif ($view == 'products') {
         fputcsv($output, [
             $rank++,
             $row['product_name'],
-            $row['times_sold'] . ' ጊዜ',
-            round($row['total_quantity'], 2) . ' ክፍሎች',
+            round($row['total_cartons'], 2),
+            round($row['total_pieces'], 2),
             round($row['total_revenue'], 2) . ' ብር',
-            round($row['avg_price'], 2) . ' ብር'
+            round($row['total_cost'], 2) . ' ብር',
+            round($row['total_profit'], 2) . ' ብር',
+            $row['times_sold'] . ' ጊዜ'
         ]);
     }
 }
@@ -212,15 +216,16 @@ elseif ($view == 'product_performance') {
 }
 elseif ($view == 'sellers') {
     // Seller Performance Report
-    fputcsv($output, ['የሻጮች አፈጻጸም', $period_text]);
+    fputcsv($output, ['የሻጮች ሽያጭ እና ትርፍ አፈጻጸም', $period_text]);
     fputcsv($output, []);
-    fputcsv($output, ['ሻጭ', 'ግብይቶች', 'የተሸጡ እቃዎች', 'ጠቅላላ ገቢ', 'አማካይ ሽያጭ']);
+    fputcsv($output, ['ሻጭ', 'ግብይቶች', 'ጠቅላላ ገቢ (ብር)', 'የመግዣ ወጪ (ብር)', 'የተጣራ ትርፍ (ብር)', 'አማካይ ሽያጭ']);
     
     $query = "SELECT 
         t.seller_name,
         COUNT(DISTINCT t.id) as transactions,
-        COALESCE(SUM(ti.quantity), 0) as items_sold,
-        COALESCE(SUM(ti.subtotal), 0) as revenue
+        COALESCE(SUM(ti.subtotal), 0) as revenue,
+        COALESCE(SUM(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity)), 0) as cost,
+        COALESCE(SUM(ti.item_profit), 0) as profit
         FROM transactions t
         JOIN transaction_items ti ON t.id = ti.transaction_id
         WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -234,8 +239,9 @@ elseif ($view == 'sellers') {
         fputcsv($output, [
             $row['seller_name'],
             $row['transactions'],
-            round($row['items_sold'], 2) . ' ክፍሎች',
             round($row['revenue'], 2) . ' ብር',
+            round($row['cost'], 2) . ' ብር',
+            round($row['profit'], 2) . ' ብር',
             round($avg_sale, 2) . ' ብር'
         ]);
     }

@@ -28,7 +28,7 @@ if ($user_role == 'super_admin' && isset($_GET['branch_id']) && $_GET['branch_id
 // Database connection using PDO
 try {
     $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $db_name = getenv('DB_NAME') ?: 'aleltu';
+    $db_name = getenv('DB_NAME') ?: 'teklu_retail';
     $username = getenv('DB_USER') ?: 'root';
     $password = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
     

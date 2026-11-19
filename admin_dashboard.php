@@ -114,7 +114,7 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image\photo_2026-01-12_07-44-10.jpg">
-    <title>Admin Dashboard - Aleltu POS</title>
+    <title>አስተዳዳሪ ዳሽቦርድ - አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</title>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }

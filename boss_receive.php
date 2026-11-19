@@ -203,6 +203,22 @@ $today_sales_query = "SELECT COALESCE(SUM(total_amount), 0) as total_sales
 $today_sales_result = mysqli_query($conn, $today_sales_query);
 $today_sales = mysqli_fetch_assoc($today_sales_result)['total_sales'];
 
+// Today's profit & cost
+$today_profit_query = "SELECT 
+                       COALESCE(SUM(ti.item_profit), 0) as total_profit,
+                       COALESCE(SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)), 0) as total_cost,
+                       COALESCE(SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END), 0) as total_cartons,
+                       COALESCE(SUM(COALESCE(ti.pieces_count, ti.quantity)), 0) as total_pieces
+                       FROM transaction_items ti
+                       JOIN transactions t ON ti.transaction_id = t.id
+                       WHERE DATE(t.transaction_date) = CURDATE() AND t.branch_id = $current_branch_id";
+$today_profit_res = mysqli_query($conn, $today_profit_query);
+$today_profit_data = mysqli_fetch_assoc($today_profit_res);
+$today_net_profit = (float)($today_profit_data['total_profit'] ?? 0);
+$today_cost = (float)($today_profit_data['total_cost'] ?? 0);
+$today_cartons = (float)($today_profit_data['total_cartons'] ?? 0);
+$today_pieces = (float)($today_profit_data['total_pieces'] ?? 0);
+
 // Today's withdrawals
 $today_withdrawals_query = "SELECT COALESCE(SUM(amount), 0) as total_withdrawals 
                             FROM daily_withdrawals 
@@ -265,6 +281,7 @@ $history_result = mysqli_query($conn, $history_query);
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>ለባለቤት የሚሰጥ ገንዘብ - <?php echo htmlspecialchars($current_branch_name); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         /* ========== MODERN CSS VARIABLES ========== */
         :root {
@@ -438,7 +455,7 @@ $history_result = mysqli_query($conn, $history_query);
 
         @media (min-width: 900px) {
             .stats-grid {
-                grid-template-columns: repeat(3, 1fr);
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
             }
         }
 
@@ -1064,6 +1081,20 @@ $history_result = mysqli_query($conn, $history_query);
 
         <!-- Main Stats Cards -->
         <div class="stats-grid">
+            <div class="stat-card" style="border-top: 4px solid #10b981;">
+                <div class="stat-header">
+                    <span class="stat-title" style="color: #059669; font-weight: 700;">የዛሬ የተጣራ ትርፍ</span>
+                    <div class="stat-icon profit" style="background:#d1fae5; color:#059669;"><i class="fas fa-chart-line"></i></div>
+                </div>
+                <div class="stat-value" style="color: <?php echo $today_net_profit >= 0 ? '#059669' : '#dc2626'; ?>;">
+                    <?php echo number_format($today_net_profit, 2); ?> ETB
+                </div>
+                <div class="stat-sub">
+                    መግዣ ወጪ: <?php echo number_format($today_cost, 2); ?> | 
+                    ካርቶን: <?php echo number_format($today_cartons); ?> | ፍሬ: <?php echo number_format($today_pieces); ?>
+                </div>
+            </div>
+
             <div class="stat-card">
                 <div class="stat-header">
                     <span class="stat-title">የዛሬ ሽያጭ</span>

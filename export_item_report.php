@@ -42,8 +42,11 @@ $where_sql = implode(' AND ', $where_clauses);
 // Query aggregated sales data
 $query = "SELECT 
             ti.product_name,
-            SUM(ti.quantity) as total_quantity,
+            SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
+            SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
             SUM(ti.subtotal) as total_amount,
+            SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) as total_cost,
+            SUM(COALESCE(ti.item_profit, 0)) as total_profit,
             COUNT(DISTINCT ti.transaction_id) as transaction_count
           FROM transaction_items ti
           JOIN transactions t ON ti.transaction_id = t.id
@@ -61,8 +64,8 @@ $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
 $sheet = $spreadsheet->getActiveSheet();
 $sheet->setTitle('የምርቶች ሽያጭ');
 
-$colCount = 5;
-$widths = [8, 30, 20, 16, 22];
+$colCount = 8;
+$widths = [8, 30, 16, 16, 14, 20, 20, 20];
 foreach ($widths as $i => $w) {
     $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
     $sheet->getColumnDimension($colLetter)->setWidth($w);
@@ -81,38 +84,62 @@ if (!empty($item_name)) {
     $date_info .= " | ቃል: '$item_name'";
 }
 
-$nextRow = renderExcelBannerReal($sheet, 'የምርቶች ሽያጭ ሪፖርት (Item Sales Report)', $branch_name, 'የቀን ክልል: ' . $date_info, 1, $colCount);
+$nextRow = renderExcelBannerReal($sheet, 'የምርቶች ሽያጭ እና ትርፍ ሪፖርት (Item Sales & Profit Report)', $branch_name, 'የቀን ክልል: ' . $date_info, 1, $colCount);
 
-$headers = ['#', 'የምርት ስም (Product Name)', 'የተሸጠ ብዛት (Qty)', 'የግብይት ብዛት', 'ጠቅላላ ሽያጭ (ብር)'];
+$headers = [
+    '#', 
+    'የምርት ስም (Product Name)', 
+    'የተሸጠ ካርቶን (Cartons)', 
+    'የተሸጠ ፍሬ (Pieces)', 
+    'የግብይት ብዛት', 
+    'ጠቅላላ ሽያጭ (ብር)', 
+    'የመግዣ ወጪ (ብር)', 
+    'የተጣራ ትርፍ (ብር)'
+];
 foreach ($headers as $i => $label) {
     $sheet->setCellValue([$i + 1, $nextRow], $label);
 }
 styleExcelHeaderRow($sheet, $nextRow, $colCount);
 $r = $nextRow + 1;
 
-$grand_qty = 0;
+$grand_cartons = 0;
+$grand_pieces = 0;
 $grand_amount = 0;
+$grand_cost = 0;
+$grand_profit = 0;
 $grand_tx_count = 0;
 $counter = 1;
 
 if ($result && mysqli_num_rows($result) > 0) {
     while ($row = mysqli_fetch_assoc($result)) {
-        $qty = (float)($row['total_quantity'] ?? 0);
+        $cartons = (float)($row['total_cartons'] ?? 0);
+        $pieces = (float)($row['total_pieces'] ?? 0);
         $amt = (float)($row['total_amount'] ?? 0);
+        $cost = (float)($row['total_cost'] ?? 0);
+        $profit = (float)($row['total_profit'] ?? 0);
         $tx = (int)($row['transaction_count'] ?? 0);
 
-        $grand_qty += $qty;
+        $grand_cartons += $cartons;
+        $grand_pieces += $pieces;
         $grand_amount += $amt;
+        $grand_cost += $cost;
+        $grand_profit += $profit;
         $grand_tx_count += $tx;
 
         $sheet->setCellValue([1, $r], $counter++);
         $sheet->setCellValue([2, $r], $row['product_name']);
-        $sheet->setCellValue([3, $r], $qty);
-        $sheet->setCellValue([4, $r], $tx);
-        $sheet->setCellValue([5, $r], $amt);
+        $sheet->setCellValue([3, $r], $cartons);
+        $sheet->setCellValue([4, $r], $pieces);
+        $sheet->setCellValue([5, $r], $tx);
+        $sheet->setCellValue([6, $r], $amt);
+        $sheet->setCellValue([7, $r], $cost);
+        $sheet->setCellValue([8, $r], $profit);
 
         $sheet->getStyle([3, $r])->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle([5, $r])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([4, $r])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([6, $r])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([7, $r])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([8, $r])->getNumberFormat()->setFormatCode('#,##0.00');
 
         styleExcelDataRow($sheet, $r, $colCount, ($r % 2 === 0));
         $r++;
@@ -120,15 +147,18 @@ if ($result && mysqli_num_rows($result) > 0) {
 
     // Grand total row
     $sheet->setCellValue([1, $r], 'ጠቅላላ ድምር (TOTAL)');
-    $sheet->setCellValue([3, $r], (float)$grand_qty);
-    $sheet->setCellValue([4, $r], (int)$grand_tx_count);
-    $sheet->setCellValue([5, $r], (float)$grand_amount);
+    $sheet->setCellValue([3, $r], (float)$grand_cartons);
+    $sheet->setCellValue([4, $r], (float)$grand_pieces);
+    $sheet->setCellValue([5, $r], (int)$grand_tx_count);
+    $sheet->setCellValue([6, $r], (float)$grand_amount);
+    $sheet->setCellValue([7, $r], (float)$grand_cost);
+    $sheet->setCellValue([8, $r], (float)$grand_profit);
 
     for ($c = 1; $c <= $colCount; $c++) {
         $cell = $sheet->getCell([$c, $r]);
         $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
         $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
-        if ($c == 3 || $c == 5) {
+        if ($c == 3 || $c == 4 || $c == 6 || $c == 7 || $c == 8) {
             $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
         }
     }

@@ -150,7 +150,10 @@ $eth_date_range_display = ($date_from === $date_to) ? $eth_start['formatted'] : 
 $report          = [];   // date => ['products'=>[...], 'sale_total'=>x, 'stock'=>[...], 'stock_total'=>x]
 $product_totals  = [];   // product name => ['sold_qty','revenue','stock_qty','tx_count']
 $grand_sold_qty  = 0;
+$grand_carton_qty = 0;
 $grand_revenue   = 0;
+$grand_cost      = 0;
+$grand_profit    = 0;
 $grand_stock_qty = 0;
 $grand_tx_count  = 0;
 
@@ -171,7 +174,12 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
 
     // ---- Sales (from transaction_items joined to transactions) ----
     $sql = "SELECT DATE(t.transaction_date) d, ti.product_id, ti.product_name,
-                   SUM(ti.quantity) qty, SUM(ti.subtotal) revenue, COUNT(DISTINCT t.id) tx_count
+                   SUM(COALESCE(ti.pieces_count, ti.quantity)) qty,
+                   SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) carton_qty,
+                   SUM(ti.subtotal) revenue,
+                   SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) cost,
+                   SUM(COALESCE(ti.item_profit, 0)) profit,
+                   COUNT(DISTINCT t.id) tx_count
             FROM transaction_items ti
             JOIN transactions t ON t.id = ti.transaction_id
             WHERE t.branch_id = $current_branch_id
@@ -188,14 +196,30 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
             $report[$d]['sale_total'] += (float)$row['revenue'];
 
             $key = $row['product_name'];
-            if (!isset($product_totals[$key])) $product_totals[$key] = ['sold_qty' => 0, 'revenue' => 0, 'stock_qty' => 0, 'tx_count' => 0];
-            $product_totals[$key]['sold_qty'] += (float)$row['qty'];
-            $product_totals[$key]['revenue']  += (float)$row['revenue'];
-            $product_totals[$key]['tx_count'] += (int)$row['tx_count'];
+            if (!isset($product_totals[$key])) {
+                $product_totals[$key] = [
+                    'sold_qty'   => 0,
+                    'carton_qty' => 0,
+                    'revenue'    => 0,
+                    'cost'       => 0,
+                    'profit'     => 0,
+                    'stock_qty'  => 0,
+                    'tx_count'   => 0
+                ];
+            }
+            $product_totals[$key]['sold_qty']   += (float)$row['qty'];
+            $product_totals[$key]['carton_qty'] += (float)$row['carton_qty'];
+            $product_totals[$key]['revenue']    += (float)$row['revenue'];
+            $product_totals[$key]['cost']       += (float)$row['cost'];
+            $product_totals[$key]['profit']     += (float)$row['profit'];
+            $product_totals[$key]['tx_count']   += (int)$row['tx_count'];
 
-            $grand_sold_qty += (float)$row['qty'];
-            $grand_revenue  += (float)$row['revenue'];
-            $grand_tx_count += (int)$row['tx_count'];
+            $grand_sold_qty   += (float)$row['qty'];
+            $grand_carton_qty += (float)$row['carton_qty'];
+            $grand_revenue    += (float)$row['revenue'];
+            $grand_cost       += (float)$row['cost'];
+            $grand_profit     += (float)$row['profit'];
+            $grand_tx_count   += (int)$row['tx_count'];
         }
     }
 
@@ -245,7 +269,7 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     }
 
     $prior_sales = [];
-    $prior_sales_sql = "SELECT ti.product_name, SUM(ti.quantity) qty
+    $prior_sales_sql = "SELECT ti.product_name, SUM(COALESCE(ti.pieces_count, ti.quantity)) qty
                         FROM transaction_items ti
                         JOIN transactions t ON t.id = ti.transaction_id
                         WHERE t.branch_id = $current_branch_id
@@ -346,12 +370,12 @@ $days_selected  = count($target_dates);
 // EXCEL EXPORT (Real .xlsx with PhpSpreadsheet & Royal Spectrum theme)
 // ---------------------------------------------------------------------------
 if ($export === 'excel' && $has_run) {
-    $colCount = 6;
+    $colCount = 9;
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $sheet = $spreadsheet->getActiveSheet();
     $sheet->setTitle('በምርት የተጠቃለለ');
 
-    $widths = [24, 16, 18, 18, 18, 14];
+    $widths = [24, 15, 18, 18, 18, 18, 18, 18, 14];
     foreach ($widths as $i => $w) {
         $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
         $sheet->getColumnDimension($colLetter)->setWidth($w);
@@ -362,7 +386,17 @@ if ($export === 'excel' && $has_run) {
         : ('የኢትዮጵያ ቀን: ' . $eth_date_range_display . '   |   Gregorian: ' . $date_from . ' - ' . $date_to);
     $nextRow = renderExcelBannerReal($sheet, 'ከፍተኛ የሽያጭ እና ክምችት ሪፖርት (Advanced Report)', $current_branch_name, $dateInfoText, 1, $colCount);
 
-    $headers = ['ምርት (Product)', 'የተሸጠ ብዛት', 'ጠቅላላ ገቢ (ብር)', 'የተመዘገበ ክምችት', 'ቀሪ (Stock - Sold)', 'የሽያጭ ብዛት'];
+    $headers = [
+        'ምርት (Product)', 
+        'የተሸጠ ካርቶን', 
+        'የተሸጠ ፍሬ (ጠቅላላ)', 
+        'ጠቅላላ ገቢ (ብር)', 
+        'የመግዣ ወጪ (ብር)', 
+        'የተጣራ ትርፍ (ብር)', 
+        'የተመዘገበ ክምችት', 
+        'ቀሪ (Stock - Sold)', 
+        'የሽያጭ ብዛት'
+    ];
     foreach ($headers as $i => $label) {
         $sheet->setCellValue([$i + 1, $nextRow], $label);
     }
@@ -371,16 +405,22 @@ if ($export === 'excel' && $has_run) {
 
     foreach ($product_totals as $name => $t) {
         $sheet->setCellValue([1, $row], $name);
-        $sheet->setCellValue([2, $row], (float)$t['sold_qty']);
-        $sheet->setCellValue([3, $row], (float)$t['revenue']);
-        $sheet->setCellValue([4, $row], (float)$t['stock_qty']);
-        $sheet->setCellValue([5, $row], (float)($t['stock_qty'] - $t['sold_qty']));
-        $sheet->setCellValue([6, $row], (int)$t['tx_count']);
+        $sheet->setCellValue([2, $row], (float)$t['carton_qty']);
+        $sheet->setCellValue([3, $row], (float)$t['sold_qty']);
+        $sheet->setCellValue([4, $row], (float)$t['revenue']);
+        $sheet->setCellValue([5, $row], (float)$t['cost']);
+        $sheet->setCellValue([6, $row], (float)$t['profit']);
+        $sheet->setCellValue([7, $row], (float)$t['stock_qty']);
+        $sheet->setCellValue([8, $row], (float)($t['stock_qty'] - $t['sold_qty']));
+        $sheet->setCellValue([9, $row], (int)$t['tx_count']);
         
         $sheet->getStyle([2, $row])->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle([3, $row])->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle([4, $row])->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle([5, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([6, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([7, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([8, $row])->getNumberFormat()->setFormatCode('#,##0.00');
 
         styleExcelDataRow($sheet, $row, $colCount, ($row % 2 === 0));
         $row++;
@@ -388,17 +428,20 @@ if ($export === 'excel' && $has_run) {
 
     // Grand total row
     $sheet->setCellValue([1, $row], 'ድምር (TOTAL)');
-    $sheet->setCellValue([2, $row], (float)$grand_sold_qty);
-    $sheet->setCellValue([3, $row], (float)$grand_revenue);
-    $sheet->setCellValue([4, $row], (float)$grand_stock_qty);
-    $sheet->setCellValue([5, $row], (float)($grand_stock_qty - $grand_sold_qty));
-    $sheet->setCellValue([6, $row], (int)$grand_tx_count);
+    $sheet->setCellValue([2, $row], (float)$grand_carton_qty);
+    $sheet->setCellValue([3, $row], (float)$grand_sold_qty);
+    $sheet->setCellValue([4, $row], (float)$grand_revenue);
+    $sheet->setCellValue([5, $row], (float)$grand_cost);
+    $sheet->setCellValue([6, $row], (float)$grand_profit);
+    $sheet->setCellValue([7, $row], (float)$grand_stock_qty);
+    $sheet->setCellValue([8, $row], (float)($grand_stock_qty - $grand_sold_qty));
+    $sheet->setCellValue([9, $row], (int)$grand_tx_count);
 
     for ($c = 1; $c <= $colCount; $c++) {
         $cell = $sheet->getCell([$c, $row]);
         $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
         $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
-        if ($c >= 2 && $c <= 5) {
+        if ($c >= 2 && $c <= 8) {
             $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
         }
     }
@@ -1190,33 +1233,44 @@ table.report-table tr:hover td { background: #e2e8f0; }
                     <thead>
                         <tr>
                             <th>ምርት / Product</th>
-                            <th>የተሸጠ ብዛት<br>Qty Sold</th>
-                            <th>ገቢ<br>Revenue</th>
-                            <th>የተመዘገበ ስቶክ<br>Stock In</th>
-                            <th>ተመላሽ (ስቶክ - ሽያጭ)<br>Net (Stock - Sold)</th>
-                            <th>ግብይቶች<br>Tx</th>
+                            <th style="text-align:right;">የተሸጠ ካርቶን<br>Cartons</th>
+                            <th style="text-align:right;">የተሸጠ ፍሬ<br>Pieces</th>
+                            <th style="text-align:right;">ጠቅላላ ገቢ<br>Revenue</th>
+                            <th style="text-align:right;">የመግዣ ወጪ<br>Cost</th>
+                            <th style="text-align:right;">የተጣራ ትርፍ<br>Profit</th>
+                            <th style="text-align:right;">የተመዘገበ ስቶክ<br>Stock In</th>
+                            <th style="text-align:right;">ተመላሽ (ስቶክ - ሽያጭ)<br>Net (Stock - Sold)</th>
+                            <th style="text-align:center;">ግብይቶች<br>Tx</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php foreach ($product_totals as $name => $t): $net = $t['stock_qty'] - $t['sold_qty']; ?>
                         <tr>
-                            <td><?php echo htmlspecialchars($name); ?></td>
-                            <td><?php echo number_format($t['sold_qty'], 2); ?></td>
-                            <td><?php echo number_format($t['revenue'], 2); ?></td>
-                            <td><?php echo number_format($t['stock_qty'], 2); ?></td>
-                            <td class="<?php echo $net >= 0 ? 'pos' : 'neg'; ?>"><?php echo number_format($net, 2); ?></td>
-                            <td><?php echo $t['tx_count']; ?></td>
+                            <td><strong><?php echo htmlspecialchars($name); ?></strong></td>
+                            <td style="text-align:right; font-weight:600; color:#3b82f6;"><?php echo number_format($t['carton_qty'], 2); ?></td>
+                            <td style="text-align:right; font-weight:600;"><?php echo number_format($t['sold_qty'], 2); ?></td>
+                            <td style="text-align:right; font-weight:700; color:var(--primary);"><?php echo number_format($t['revenue'], 2); ?> ብር</td>
+                            <td style="text-align:right; color:#64748b;"><?php echo number_format($t['cost'], 2); ?> ብር</td>
+                            <td style="text-align:right; font-weight:800; color:<?php echo $t['profit'] >= 0 ? '#059669' : '#dc2626'; ?>;">
+                                <?php echo number_format($t['profit'], 2); ?> ብር
+                            </td>
+                            <td style="text-align:right;"><?php echo number_format($t['stock_qty'], 2); ?></td>
+                            <td style="text-align:right;" class="<?php echo $net >= 0 ? 'pos' : 'neg'; ?>"><?php echo number_format($net, 2); ?></td>
+                            <td style="text-align:center;"><?php echo $t['tx_count']; ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                     <tfoot>
                         <tr class="total-row">
                             <td>ጠቅላላ ድምር / TOTAL</td>
-                            <td><?php echo number_format($grand_sold_qty, 2); ?></td>
-                            <td><?php echo number_format($grand_revenue, 2); ?></td>
-                            <td><?php echo number_format($grand_stock_qty, 2); ?></td>
-                            <td class="<?php echo ($grand_stock_qty - $grand_sold_qty) >= 0 ? 'pos' : 'neg'; ?>"><?php echo number_format($grand_stock_qty - $grand_sold_qty, 2); ?></td>
-                            <td><?php echo $grand_tx_count; ?></td>
+                            <td style="text-align:right;"><?php echo number_format($grand_carton_qty, 2); ?></td>
+                            <td style="text-align:right;"><?php echo number_format($grand_sold_qty, 2); ?></td>
+                            <td style="text-align:right;"><?php echo number_format($grand_revenue, 2); ?> ብር</td>
+                            <td style="text-align:right;"><?php echo number_format($grand_cost, 2); ?> ብር</td>
+                            <td style="text-align:right;"><?php echo number_format($grand_profit, 2); ?> ብር</td>
+                            <td style="text-align:right;"><?php echo number_format($grand_stock_qty, 2); ?></td>
+                            <td style="text-align:right;" class="<?php echo ($grand_stock_qty - $grand_sold_qty) >= 0 ? 'pos' : 'neg'; ?>"><?php echo number_format($grand_stock_qty - $grand_sold_qty, 2); ?></td>
+                            <td style="text-align:center;"><?php echo $grand_tx_count; ?></td>
                         </tr>
                     </tfoot>
                 </table>

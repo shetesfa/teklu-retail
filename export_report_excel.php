@@ -147,17 +147,18 @@ if ($view == 'overview') {
     }
 
 } elseif ($view == 'products') {
-    $colCount = 6;
-    $nextRow = renderExcelBannerReal($sheet, 'ከፍተኛ ሽያጭ ምርቶች', $current_branch_name, 'ጊዜ: ' . $period_text, 1, $colCount);
-    $row = setupReportTable($sheet, $nextRow, ['ደረጃ', 'ምርት', 'የተሸጠበት ጊዜ', 'ጠቅላላ ጊዜ', 'ጠቅላላ ገቢ', 'ዋጋ'], [7, 22, 14, 12, 14, 20]);
+    $colCount = 8;
+    $nextRow = renderExcelBannerReal($sheet, 'ከፍተኛ ሽያጭ እና ትርፍ ምርቶች', $current_branch_name, 'ጊዜ: ' . $period_text, 1, $colCount);
+    $row = setupReportTable($sheet, $nextRow, ['ደረጃ', 'ምርት', 'የተሸጠ ካርቶን', 'የተሸጠ ፍሬ', 'ጠቅላላ ገቢ (ብር)', 'የመግዣ ወጪ (ብር)', 'የተጣራ ትርፍ (ብር)', 'የሽያጭ ጊዜ'], [7, 26, 15, 15, 18, 18, 18, 14]);
 
     $query = "SELECT 
         ti.product_name,
         COUNT(DISTINCT t.id) as times_sold,
-        SUM(ti.quantity) as total_quantity,
+        SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
+        SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
         SUM(ti.subtotal) as total_revenue,
-        AVG(ti.unit_price) as avg_price,
-        GROUP_CONCAT(DISTINCT ti.unit_price ORDER BY ti.unit_price SEPARATOR ', ') as all_prices
+        SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) as total_cost,
+        SUM(COALESCE(ti.item_profit, 0)) as total_profit
         FROM transactions t
         JOIN transaction_items ti ON t.id = ti.transaction_id
         WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -169,23 +170,57 @@ if ($view == 'overview') {
     $result = mysqli_query($conn, $query);
     $rank = 1;
     $hasRows = false;
+    $tot_cartons = 0; $tot_pieces = 0; $tot_rev = 0; $tot_cost = 0; $tot_profit = 0;
     while ($r = mysqli_fetch_assoc($result)) {
         $hasRows = true;
-        $prices = explode(', ', $r['all_prices']);
-        $unique_prices = array_unique($prices);
-        $price_display = implode(' → ', array_slice($unique_prices, 0, 3));
-        if (count($unique_prices) > 3) $price_display .= ' ...';
+        $c_qty = (float)$r['total_cartons'];
+        $p_qty = (float)$r['total_pieces'];
+        $rev   = (float)$r['total_revenue'];
+        $cost  = (float)$r['total_cost'];
+        $prof  = (float)$r['total_profit'];
+
+        $tot_cartons += $c_qty;
+        $tot_pieces  += $p_qty;
+        $tot_rev     += $rev;
+        $tot_cost    += $cost;
+        $tot_profit  += $prof;
 
         $sheet->setCellValue([1, $row], $rank++);
         $sheet->setCellValue([2, $row], $r['product_name']);
-        $sheet->setCellValue([3, $row], $r['times_sold'] . ' ጊዜ ተሸጧል');
-        $sheet->setCellValue([4, $row], number_format($r['total_quantity'], 2) . ' ክፍል');
-        $sheet->setCellValue([5, $row], number_format($r['total_revenue'], 2) . ' ብር');
-        $sheet->setCellValue([6, $row], $price_display . ' ብር');
+        $sheet->setCellValue([3, $row], $c_qty);
+        $sheet->setCellValue([4, $row], $p_qty);
+        $sheet->setCellValue([5, $row], $rev);
+        $sheet->setCellValue([6, $row], $cost);
+        $sheet->setCellValue([7, $row], $prof);
+        $sheet->setCellValue([8, $row], $r['times_sold'] . ' ጊዜ');
+
+        $sheet->getStyle([3, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([4, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([5, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([6, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([7, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+
         styleExcelDataRow($sheet, $row, $colCount, ($row % 2 === 0));
         $row++;
     }
-    if (!$hasRows) {
+
+    if ($hasRows) {
+        $sheet->setCellValue([1, $row], 'ድምር');
+        $sheet->setCellValue([3, $row], $tot_cartons);
+        $sheet->setCellValue([4, $row], $tot_pieces);
+        $sheet->setCellValue([5, $row], $tot_rev);
+        $sheet->setCellValue([6, $row], $tot_cost);
+        $sheet->setCellValue([7, $row], $tot_profit);
+        for ($c = 1; $c <= $colCount; $c++) {
+            $cell = $sheet->getCell([$c, $row]);
+            $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
+            $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
+            if ($c >= 3 && $c <= 7) {
+                $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
+            }
+        }
+        $row++;
+    } else {
         noDataRow($sheet, $row, $colCount);
         $row++;
     }
@@ -260,13 +295,16 @@ if ($view == 'overview') {
     }
 
 } elseif ($view == 'sellers') {
-    $colCount = 2;
-    $nextRow = renderExcelBannerReal($sheet, 'የሻጮች አፈጻጸም', $current_branch_name, 'ጊዜ: ' . $period_text, 1, $colCount);
-    $row = setupReportTable($sheet, $nextRow, ['ሻጭ', 'ጠቅላላ ገቢ'], [22, 18]);
+    $colCount = 5;
+    $nextRow = renderExcelBannerReal($sheet, 'የሻጮች ሽያጭ እና ትርፍ አፈጻጸም', $current_branch_name, 'ጊዜ: ' . $period_text, 1, $colCount);
+    $row = setupReportTable($sheet, $nextRow, ['ሻጭ', 'ጠቅላላ ገቢ (ብር)', 'የመግዣ ወጪ (ብር)', 'የተጣራ ትርፍ (ብር)', 'የግብይት ብዛት'], [22, 18, 18, 18, 14]);
 
     $query = "SELECT 
         t.seller_name,
-        COALESCE(SUM(ti.subtotal), 0) as revenue
+        COUNT(DISTINCT t.id) as tx_count,
+        COALESCE(SUM(ti.subtotal), 0) as revenue,
+        COALESCE(SUM(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity)), 0) as cost,
+        COALESCE(SUM(ti.item_profit), 0) as profit
         FROM transactions t
         JOIN transaction_items ti ON t.id = ti.transaction_id
         WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -276,14 +314,49 @@ if ($view == 'overview') {
 
     $result = mysqli_query($conn, $query);
     $hasRows = false;
+    $s_tot_rev = 0; $s_tot_cost = 0; $s_tot_profit = 0; $s_tot_tx = 0;
     while ($r = mysqli_fetch_assoc($result)) {
         $hasRows = true;
+        $rev  = (float)$r['revenue'];
+        $cost = (float)$r['cost'];
+        $prof = (float)$r['profit'];
+        $tx   = (int)$r['tx_count'];
+
+        $s_tot_rev    += $rev;
+        $s_tot_cost   += $cost;
+        $s_tot_profit += $prof;
+        $s_tot_tx     += $tx;
+
         $sheet->setCellValue([1, $row], $r['seller_name']);
-        $sheet->setCellValue([2, $row], number_format($r['revenue'], 2) . ' ብር');
+        $sheet->setCellValue([2, $row], $rev);
+        $sheet->setCellValue([3, $row], $cost);
+        $sheet->setCellValue([4, $row], $prof);
+        $sheet->setCellValue([5, $row], $tx);
+
+        $sheet->getStyle([2, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([3, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle([4, $row])->getNumberFormat()->setFormatCode('#,##0.00');
+
         styleExcelDataRow($sheet, $row, $colCount, ($row % 2 === 0));
         $row++;
     }
-    if (!$hasRows) {
+
+    if ($hasRows) {
+        $sheet->setCellValue([1, $row], 'ድምር');
+        $sheet->setCellValue([2, $row], $s_tot_rev);
+        $sheet->setCellValue([3, $row], $s_tot_cost);
+        $sheet->setCellValue([4, $row], $s_tot_profit);
+        $sheet->setCellValue([5, $row], $s_tot_tx);
+        for ($c = 1; $c <= $colCount; $c++) {
+            $cell = $sheet->getCell([$c, $row]);
+            $cell->getStyle()->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F59E0B');
+            $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('0F172A');
+            if ($c >= 2 && $c <= 4) {
+                $cell->getStyle()->getNumberFormat()->setFormatCode('#,##0.00');
+            }
+        }
+        $row++;
+    } else {
         noDataRow($sheet, $row, $colCount);
         $row++;
     }
