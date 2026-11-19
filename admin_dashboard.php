@@ -115,19 +115,21 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image\photo_2026-01-12_07-44-10.jpg">
     <title>Admin Dashboard - Aleltu POS</title>
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f8f9fa; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #f8fafc; }
         
         /* Sidebar */
         .sidebar {
             width: 250px;
-            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
             color: white;
             height: 100vh;
             position: fixed;
             padding: 20px 0;
-            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            box-shadow: 4px 0 20px rgba(0,0,0,0.4);
+            border-right: 1px solid rgba(255,255,255,0.08);
         }
         
         .main-content {
@@ -915,65 +917,65 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
     <!-- Main Content -->
     <div class="main-content">
         <!-- Welcome Box -->
-        <div class="welcome-box" style="text-align: center;">
+        <div class="welcome-box" style="text-align: center; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #06b6d4 100%); box-shadow: 0 10px 25px rgba(79,70,229,0.35);">
             <h1>እንኳን ደህና መጣችሁ <?php echo htmlspecialchars($_SESSION['full_name'] ?? ''); ?></h1>
             <p>የአሌልቱ መቆጣጠሪያ - <i class="fas fa-store"></i> <?php echo htmlspecialchars($current_branch_name); ?></p>
         </div>
         
         <!-- Statistics -->
         <div class="stats-grid">
-            <div class="stat-card sales">
-                <h3>የዛሬ ሽያጭ</h3>
-                <div class="number"><?php echo number_format($stats['today_sales'] ?? 0, 2); ?> ETB</div>
-                <p><?php echo $stats['today_transactions'] ?? 0; ?> transactions today</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(37,99,235,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-calendar-day"></i> የዛሬ ሽያጭ</h3>
+                <div class="number" style="color: white;"><?php echo number_format($stats['today_sales'] ?? 0, 2); ?> ETB</div>
+                <p style="color: rgba(255,255,255,0.8);"><?php echo $stats['today_transactions'] ?? 0; ?> transactions today</p>
             </div>
 
-            <div class="stat-card" style="border-left: 4px solid #38a169; background: #f0fff4;">
-                <h3 style="color: #22543d;"><i class="fas fa-coins"></i> የዛሬ የተጣራ ትርፍ</h3>
-                <div class="number" style="color: #276749;"><?php echo number_format($stats['today_net_profit'] ?? 0, 2); ?> ETB</div>
-                <p style="color: #2f855a;">(የዛሬ ትርፍ፡ <?php echo number_format($stats['today_profit'] ?? 0, 2); ?> ETB)</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #047857 0%, #10b981 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(4,120,87,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-coins"></i> የዛሬ የተጣራ ትርፍ</h3>
+                <div class="number" style="color: white;"><?php echo number_format($stats['today_net_profit'] ?? 0, 2); ?> ETB</div>
+                <p style="color: rgba(255,255,255,0.8);">(የዛሬ ትርፍ፡ <?php echo number_format($stats['today_profit'] ?? 0, 2); ?> ETB)</p>
             </div>
             
-            <div class="stat-card total-sales">
-                <h3>ጠቅላላ ሽያጭ</h3>
-                <div class="number"><?php echo number_format($stats['total_sales'] ?? 0, 2); ?> ETB</div>
-                <p>All time revenue</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #4338ca 0%, #6366f1 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(67,56,202,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-money-bill-wave"></i> ጠቅላላ ሽያጭ</h3>
+                <div class="number" style="color: white;"><?php echo number_format($stats['total_sales'] ?? 0, 2); ?> ETB</div>
+                <p style="color: rgba(255,255,255,0.8);">All time revenue</p>
             </div>
 
-            <div class="stat-card" style="border-left: 4px solid #3182ce; background: #ebf8ff;">
-                <h3 style="color: #2a4365;"><i class="fas fa-chart-line"></i> ጠቅላላ የተጣራ ትርፍ</h3>
-                <div class="number" style="color: #2b6cb0;"><?php echo number_format($stats['total_net_profit'] ?? 0, 2); ?> ETB</div>
-                <p style="color: #3182ce;">All time net profit</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(109,40,217,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-chart-line"></i> ጠቅላላ የተጣራ ትርፍ</h3>
+                <div class="number" style="color: white;"><?php echo number_format($stats['total_net_profit'] ?? 0, 2); ?> ETB</div>
+                <p style="color: rgba(255,255,255,0.8);">All time net profit</p>
             </div>
             
-            <div class="stat-card users">
-                <h3>ጠቅላላ ተጠቃሚ</h3>
-                <div class="number"><?php echo $stats['total_users'] ?? 0; ?></div>
-                <p>Registered users</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #be185d 0%, #ec4899 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(190,24,93,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-users"></i> ጠቅላላ ተጠቃሚ</h3>
+                <div class="number" style="color: white;"><?php echo $stats['total_users'] ?? 0; ?></div>
+                <p style="color: rgba(255,255,255,0.8);">Registered users</p>
             </div>
             
-            <div class="stat-card products">
-                <h3>ምርቶቻችን</h3>
-                <div class="number"><?php echo $stats['total_products'] ?? 0; ?></div>
-                <p>Available items</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(217,119,6,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-boxes"></i> ምርቶቻችን</h3>
+                <div class="number" style="color: white;"><?php echo $stats['total_products'] ?? 0; ?></div>
+                <p style="color: rgba(255,255,255,0.8);">Available items</p>
             </div>
             
-            <div class="stat-card transactions">
-                <h3>ያለቁ ሽያጮች</h3>
-                <div class="number"><?php echo $stats['total_transactions'] ?? 0; ?></div>
-                <p>ተስተናግደዋል</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(2,132,199,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-check-circle"></i> ያለቁ ሽያጮች</h3>
+                <div class="number" style="color: white;"><?php echo $stats['total_transactions'] ?? 0; ?></div>
+                <p style="color: rgba(255,255,255,0.8);">ተስተናግደዋል</p>
             </div>
             
-            <div class="stat-card sellers">
-                <h3>በስራ ላይ ያሉ ሻጮች</h3>
-                <div class="number"><?php echo $stats['active_sellers'] ?? 0; ?></div>
-                <p>የዛሬ ሻጮች</p>
+            <div class="stat-card" style="background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(15,118,110,0.3);">
+                <h3 style="color: rgba(255,255,255,0.85);"><i class="fas fa-user-check"></i> በስራ ላይ ያሉ ሻጮች</h3>
+                <div class="number" style="color: white;"><?php echo $stats['active_sellers'] ?? 0; ?></div>
+                <p style="color: rgba(255,255,255,0.8);">የዛሬ ሻጮች</p>
             </div>
 
-            <div class="stat-card balance" onclick="openBalancePopup()" style="cursor:pointer;" title="Click to see details">
-                <h3>የአሁኑ ቀሪ ጥሬ ገንዘብ (Cash Balance)</h3>
-                <div class="number"><?php echo number_format($stats['current_balance'] ?? 0, 2); ?> ETB</div>
-                <p><?php echo htmlspecialchars($current_branch_name); ?> - ገቢ ሲቀነስ ወጪ (Sales minus withdrawals) · <i class="fas fa-hand-pointer"></i> ይጫኑ</p>
+            <div class="stat-card" onclick="openBalancePopup()" style="cursor:pointer; background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(180,83,9,0.3);" title="Click to see details">
+                <h3 style="color: rgba(255,255,255,0.9);"><i class="fas fa-wallet"></i> የአሁኑ ቀሪ ጥሬ ገንዘብ (Cash Balance)</h3>
+                <div class="number" style="color: white;"><?php echo number_format($stats['current_balance'] ?? 0, 2); ?> ETB</div>
+                <p style="color: rgba(255,255,255,0.85);"><?php echo htmlspecialchars($current_branch_name); ?> - ገቢ ሲቀነስ ወጪ · <i class="fas fa-hand-pointer"></i> ይጫኑ</p>
             </div>
         </div>
 

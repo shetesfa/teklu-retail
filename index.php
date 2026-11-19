@@ -171,6 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html, body {
@@ -179,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
         }
         body {
             font-family: 'Noto Sans Ethiopic', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #2e1065 100%);
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -209,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
             to { opacity: 1; transform: translateY(0); }
         }
         .header {
-            background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%);
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #06b6d4 100%);
             color: white;
             padding: 26px 18px;
             text-align: center;
@@ -284,9 +285,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
         }
         .form-control:focus {
             outline: none;
-            border-color: #3498db;
+            border-color: #7c3aed;
             background: white;
-            box-shadow: 0 0 0 4px rgba(52,152,219,0.18);
+            box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.2);
         }
         .password-toggle {
             position: absolute;
@@ -307,7 +308,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
         .login-btn {
             width: 100%;
             padding: 15px 18px;
-            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
             color: white;
             border: none;
             border-radius: 12px;
@@ -317,11 +318,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
             transition: all 0.25s;
             margin-top: 10px;
             min-height: 48px;
-            box-shadow: 0 4px 15px rgba(52,152,219,0.3);
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.35);
         }
         .login-btn:hover, .login-btn:active {
             transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(52,152,219,0.45);
+            box-shadow: 0 8px 25px rgba(79, 70, 229, 0.5);
         }
         .error {
             background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);

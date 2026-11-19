@@ -291,23 +291,24 @@ function format_gregorian_datetime_12hr($datetime) {
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>እቃ መመለሻ - <?php echo htmlspecialchars($branch_name); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         /* ========== MODERN CSS VARIABLES ========== */
         :root {
-            --primary: #4361ee;
-            --primary-dark: #3a56d4;
-            --secondary: #7209b7;
-            --success: #4cc9f0;
-            --danger: #f72585;
-            --warning: #f8961e;
-            --info: #4895ef;
-            --dark: #212529;
-            --light: #f8f9fa;
-            --gray: #6c757d;
-            --gray-light: #e9ecef;
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --secondary: #7c3aed;
+            --success: #10b981;
+            --danger: #f43f5e;
+            --warning: #f59e0b;
+            --info: #0ea5e9;
+            --dark: #0f172a;
+            --light: #f8fafc;
+            --gray: #64748b;
+            --gray-light: #f1f5f9;
             --border-radius: 12px;
-            --box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
-            --transition: all 0.3s ease;
+            --box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         * {
@@ -326,9 +327,10 @@ function format_gregorian_datetime_12hr($datetime) {
         }
 
         body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%);
             min-height: 100vh;
             padding: 20px;
+            color: #1e293b;
         }
 
         .container {
@@ -353,7 +355,7 @@ function format_gregorian_datetime_12hr($datetime) {
 
         /* Branch Header */
         .branch-header {
-            background: linear-gradient(135deg, #2c3e50, #3498db);
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #06b6d4 100%);
             color: white;
             padding: 20px 30px;
             border-radius: 15px 15px 0 0;

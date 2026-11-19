@@ -453,13 +453,14 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#4361ee">
+    <meta name="theme-color" content="#4f46e5">
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>የስቶክ ገቢ እና እንቅስቃሴ ሪፖርት - አለልቱ ፖስ</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         :root {
-            --primary: #4361ee;
+            --primary: #4f46e5;
             --primary-dark: #3730a3;
             --primary-light: #e0e7ff;
             --success: #10b981;
@@ -468,14 +469,14 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             --warning-light: #fef3c7;
             --danger: #ef4444;
             --danger-light: #fee2e2;
-            --purple: #8b5cf6;
+            --purple: #7c3aed;
             --purple-light: #ede9fe;
             --bg-page: #f8fafc;
             --bg-card: #ffffff;
             --text-dark: #0f172a;
             --text-muted: #64748b;
             --border-light: #e2e8f0;
-            --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.06);
+            --shadow-card: 0 4px 14px rgba(15, 23, 42, 0.08);
             --radius-xl: 16px;
             --radius-lg: 12px;
             --radius-md: 8px;

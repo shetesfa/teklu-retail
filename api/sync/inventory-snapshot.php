@@ -118,8 +118,10 @@ $inventory = [];
 if ($since_version === 0) {
     // All active products for this branch
     $p_stmt = mysqli_prepare($conn,
-        "SELECT id, name, '' AS code, '' AS barcode, 0 AS category_id, 'pcs' AS unit,
-                unit_price AS price, 0.00 AS cost_price, 0.00 AS tax_rate,
+        "SELECT id, name, '' AS code, '' AS barcode, 0 AS category_id, COALESCE(unit, 'pcs') AS unit,
+                unit_price AS price, COALESCE(buy_price, 0.00) AS cost_price, COALESCE(buy_price, 0.00) AS buy_price,
+                COALESCE(wholesale_price, 0.00) AS wholesale_price, COALESCE(pieces_per_carton, 1.0) AS pieces_per_carton,
+                COALESCE(package_type, 'pcs') AS package_type, 0.00 AS tax_rate,
                 is_active, branch_id, '' AS description,
                 created_at, last_edited_at AS updated_at
          FROM products
@@ -140,6 +142,11 @@ if ($since_version === 0) {
                 si.current_stock AS quantity,
                 COALESCE(si.unit, 'pcs') AS unit,
                 COALESCE(si.price, 0) AS price,
+                COALESCE(si.buy_money, 0.00) AS cost_price,
+                COALESCE(si.buy_money, 0.00) AS buy_price,
+                COALESCE(si.wholesale_price, 0.00) AS wholesale_price,
+                COALESCE(si.pieces_per_carton, 1.0) AS pieces_per_carton,
+                COALESCE(si.package_type, 'pcs') AS package_type,
                 COALESCE(si.low_stock_alert, 5) AS low_stock_alert,
                 si.last_updated AS updated_at,
                 '' AS barcode, 0 AS tax_rate,
@@ -188,8 +195,10 @@ if ($since_version === 0) {
     if (!empty($changed_product_ids)) {
         $ids_sql = implode(',', $changed_product_ids);
         $p_stmt = mysqli_prepare($conn,
-            "SELECT id, name, '' AS code, '' AS barcode, 0 AS category_id, 'pcs' AS unit,
-                    unit_price AS price, 0.00 AS cost_price, 0.00 AS tax_rate,
+            "SELECT id, name, '' AS code, '' AS barcode, 0 AS category_id, COALESCE(unit, 'pcs') AS unit,
+                    unit_price AS price, COALESCE(buy_price, 0.00) AS cost_price, COALESCE(buy_price, 0.00) AS buy_price,
+                    COALESCE(wholesale_price, 0.00) AS wholesale_price, COALESCE(pieces_per_carton, 1.0) AS pieces_per_carton,
+                    COALESCE(package_type, 'pcs') AS package_type, 0.00 AS tax_rate,
                     is_active, branch_id, '' AS description,
                     created_at, last_edited_at AS updated_at
              FROM products
@@ -213,6 +222,11 @@ if ($since_version === 0) {
                     si.current_stock AS quantity,
                     COALESCE(si.unit, 'pcs') AS unit,
                     COALESCE(si.price, 0) AS price,
+                    COALESCE(si.buy_money, 0.00) AS cost_price,
+                    COALESCE(si.buy_money, 0.00) AS buy_price,
+                    COALESCE(si.wholesale_price, 0.00) AS wholesale_price,
+                    COALESCE(si.pieces_per_carton, 1.0) AS pieces_per_carton,
+                    COALESCE(si.package_type, 'pcs') AS package_type,
                     COALESCE(si.low_stock_alert, 5) AS low_stock_alert,
                     si.last_updated AS updated_at,
                     '' AS barcode, 0 AS tax_rate,

@@ -239,21 +239,22 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>Daily Withdrawal System - ዕለታዊ የገንዘብ ማውጣት</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         /* Phone-first defaults. Wider layouts are enhanced with min-width queries. */
-        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 8px; }
+        body { background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%); min-height: 100vh; padding: 8px; color: #1e293b; }
         @media (min-width: 600px) { body { padding: 20px; } }
         
         .container { max-width: 1400px; margin: 0 auto; }
-        .header { background: white; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); text-align: center; }
+        .header { background: white; border-radius: 16px; padding: 16px; margin-bottom: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); text-align: center; }
         @media (min-width: 600px) { .header { padding: 25px; margin-bottom: 25px; } }
         
-        .header h1 { color: #333; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+        .header h1 { color: #0f172a; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
         @media (min-width: 600px) { .header h1 { font-size: 28px; gap: 15px; } }
-        .header h1 i { color: #667eea; }
+        .header h1 i { color: #4f46e5; }
         
-        .branch-badge { display: inline-block; background: #667eea; color: white; padding: 5px 12px; border-radius: 20px; font-size: 13px; margin-top: 10px; max-width: 100%; overflow-wrap: anywhere; }
+        .branch-badge { display: inline-block; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; padding: 5px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; margin-top: 10px; max-width: 100%; overflow-wrap: anywhere; box-shadow: 0 2px 8px rgba(79,70,229,0.3); }
         
         .eth-date { background: #fff8e1; border-radius: 10px; padding: 14px; margin-bottom: 16px; border-left: 4px solid #f57c00; display: flex; justify-content: space-between; align-items: center; flex-direction: column; gap: 10px; }
         @media (min-width: 600px) { .eth-date { flex-direction: row; flex-wrap: wrap; margin-bottom: 25px; } }
@@ -486,38 +487,38 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
         <?php endif; ?>
 
         <div class="balance-summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
-            <div class="balance-card">
-                <div class="balance-label"><i class="fas fa-chart-line"></i> የዛሬ ጠቅላላ ሽያጭ</div>
-                <div class="balance-value sales-value"><?php echo number_format($total_sales, 2); ?> ETB</div>
+            <div class="balance-card" style="background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(37,99,235,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.85);"><i class="fas fa-chart-line"></i> የዛሬ ጠቅላላ ሽያጭ</div>
+                <div class="balance-value" style="color: white;"><?php echo number_format($total_sales, 2); ?> ETB</div>
             </div>
-            <div class="balance-card">
-                <div class="balance-label"><i class="fas fa-shopping-bag"></i> የዕቃዎች መግዣ ወጪ</div>
-                <div class="balance-value" style="color: #6c757d; font-size: 24px; font-weight: bold;"><?php echo number_format($total_cogs, 2); ?> ETB</div>
+            <div class="balance-card" style="background: linear-gradient(135deg, #334155 0%, #64748b 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(51,65,85,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.85);"><i class="fas fa-shopping-bag"></i> የዕቃዎች መግዣ ወጪ</div>
+                <div class="balance-value" style="color: white; font-size: 24px; font-weight: bold;"><?php echo number_format($total_cogs, 2); ?> ETB</div>
             </div>
-            <div class="balance-card">
-                <div class="balance-label"><i class="fas fa-coins"></i> አጠቃላይ ትርፍ (Gross Profit)</div>
-                <div class="balance-value" style="color: #2b6cb0; font-size: 26px; font-weight: bold;"><?php echo number_format($total_gross_profit, 2); ?> ETB</div>
+            <div class="balance-card" style="background: linear-gradient(135deg, #047857 0%, #10b981 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(4,120,87,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.85);"><i class="fas fa-coins"></i> አጠቃላይ ትርፍ (Gross Profit)</div>
+                <div class="balance-value" style="color: white; font-size: 26px; font-weight: bold;"><?php echo number_format($total_gross_profit, 2); ?> ETB</div>
             </div>
-            <div class="balance-card">
-                <div class="balance-label"><i class="fas fa-arrow-down"></i> የዛሬ የወጣ ወጪ</div>
-                <div class="balance-value withdrawals-value">- <?php echo number_format($total_today_withdrawals, 2); ?> ETB</div>
+            <div class="balance-card" style="background: linear-gradient(135deg, #be123c 0%, #f43f5e 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(190,18,60,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.85);"><i class="fas fa-arrow-down"></i> የዛሬ የወጣ ወጪ</div>
+                <div class="balance-value" style="color: white;">- <?php echo number_format($total_today_withdrawals, 2); ?> ETB</div>
             </div>
-            <div class="balance-card" style="background: <?php echo $net_profit >= 0 ? '#f0fff4' : '#fff5f5'; ?>; border: 1px solid <?php echo $net_profit >= 0 ? '#9ae6b4' : '#feb2b2'; ?>;">
-                <div class="balance-label" style="font-weight: 700; color: <?php echo $net_profit >= 0 ? '#22543d' : '#742a2a'; ?>;"><i class="fas fa-award"></i> የዛሬ የተጣራ ትርፍ (Net Profit)</div>
-                <div class="balance-value" style="color: <?php echo $net_profit >= 0 ? '#276749' : '#e53e3e'; ?>; font-size: 28px; font-weight: bold;">
+            <div class="balance-card" style="background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(109,40,217,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.9); font-weight: 700;"><i class="fas fa-award"></i> የዛሬ የተጣራ ትርፍ (Net Profit)</div>
+                <div class="balance-value" style="color: white; font-size: 28px; font-weight: bold;">
                     <?php echo number_format($net_profit, 2); ?> ETB
                 </div>
             </div>
-            <div class="balance-card" style="background: #ebf8ff; border: 1px solid #bee3f8;">
-                <div class="balance-label" style="font-weight: 700; color: #2a4365;"><i class="fas fa-cash-register"></i> በካዝና ያለ ጥሬ ገንዘብ (Cash in Hand)</div>
-                <div class="balance-value current-value"><?php echo number_format($current_balance, 2); ?> ETB</div>
+            <div class="balance-card" style="background: linear-gradient(135deg, #0369a1 0%, #06b6d4 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(3,105,161,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.9); font-weight: 700;"><i class="fas fa-cash-register"></i> በካዝና ያለ ጥሬ ገንዘብ (Cash in Hand)</div>
+                <div class="balance-value" style="color: white; font-size: 28px; font-weight: bold;"><?php echo number_format($current_balance, 2); ?> ETB</div>
             </div>
         </div>
 
         <div class="balance-summary" style="margin-top: -15px; margin-bottom: 25px;">
-            <div class="balance-card" style="grid-column: span 3; background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%); color: white;">
-                <div class="balance-label" style="color: white;">ጠቅላላ የተወጡ ገንዘቦች (ሁሉም ጊዜ)</div>
-                <div class="balance-value" style="color: white; font-size: 40px;">- <?php echo number_format($total_all_withdrawals, 2); ?> ETB</div>
+            <div class="balance-card" style="grid-column: span 3; background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); color: white; border: none; box-shadow: 0 4px 15px rgba(180,83,9,0.3);">
+                <div class="balance-label" style="color: rgba(255,255,255,0.9);"><i class="fas fa-history"></i> ጠቅላላ የተወጡ ገንዘቦች (ሁሉም ጊዜ)</div>
+                <div class="balance-value" style="color: white; font-size: 36px;">- <?php echo number_format($total_all_withdrawals, 2); ?> ETB</div>
             </div>
         </div>
 

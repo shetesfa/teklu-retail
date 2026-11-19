@@ -271,8 +271,11 @@ class IndexedDBManager {
                          item.item_name.toLowerCase() === cartItem.name.toLowerCase())
                     );
                     if (match) {
+                        const isCarton = (cartItem.sale_type === 'carton');
+                        const piecesPerCarton = parseFloat(cartItem.pieces_per_carton || match.pieces_per_carton || 1);
+                        const deductQty = isCarton ? (parseFloat(cartItem.quantity || 0) * piecesPerCarton) : parseFloat(cartItem.quantity || 0);
                         match.current_stock = Math.max(0,
-                            parseFloat(match.current_stock || 0) - parseFloat(cartItem.quantity || 0));
+                            parseFloat(match.current_stock || 0) - deductQty);
                         match.quantity = match.current_stock;
                         match.updated_at = new Date().toISOString();
                         store.put(match);
@@ -376,16 +379,20 @@ class IndexedDBManager {
                         stockMap[mapKey] = { record: match, remaining: parseFloat(match.current_stock || 0) };
                     }
 
-                    stockMap[mapKey].remaining -= parseFloat(cartItem.quantity || 0);
+                    const isCarton = (cartItem.sale_type === 'carton');
+                    const piecesPerCarton = parseFloat(cartItem.pieces_per_carton || match.pieces_per_carton || 1);
+                    const deductQty = isCarton ? (parseFloat(cartItem.quantity || 0) * piecesPerCarton) : parseFloat(cartItem.quantity || 0);
+
+                    stockMap[mapKey].remaining -= deductQty;
 
                     if (stockMap[mapKey].remaining < 0) {
                         // ── REJECT: not enough stock ─────────────────────────────────
                         // This aborts the IndexedDB transaction automatically
                         const available = parseFloat(match.current_stock || 0).toFixed(2);
-                        const requested = parseFloat(cartItem.quantity || 0).toFixed(2);
+                        const requested = deductQty.toFixed(2);
                         reject(new Error(
                             `የ "${cartItem.name}" ክምችት በቂ አይደለም።\n` +
-                            `ያለው: ${available} | የተፈለገው: ${requested}\n` +
+                            `ያለው: ${available} ፍሬ | የተፈለገው: ${requested} ፍሬ\n` +
                             `(Not enough stock for "${cartItem.name}". Available: ${available}, Requested: ${requested})`
                         ));
                         return; // Stop — do not save anything
@@ -399,10 +406,24 @@ class IndexedDBManager {
                         (i.item_name && i.item_name.toLowerCase() === cartItem.name.toLowerCase())
                     );
                     if (match) {
-                        match.current_stock = Math.max(0, parseFloat(match.current_stock || 0) - parseFloat(cartItem.quantity || 0));
+                        const isCarton = (cartItem.sale_type === 'carton');
+                        const piecesPerCarton = parseFloat(cartItem.pieces_per_carton || match.pieces_per_carton || 1);
+                        const deductQty = isCarton ? (parseFloat(cartItem.quantity || 0) * piecesPerCarton) : parseFloat(cartItem.quantity || 0);
+                        match.current_stock = Math.max(0, parseFloat(match.current_stock || 0) - deductQty);
                         invStore.put(match);
                     }
                 }
+
+                // Calculate total cost & profit for local sale record
+                let localTotalCost = 0;
+                saleData.items.forEach(item => {
+                    const isCarton = (item.sale_type === 'carton');
+                    const piecesPerCarton = parseFloat(item.pieces_per_carton || 1);
+                    const piecesCount = isCarton ? (parseFloat(item.quantity || 0) * piecesPerCarton) : parseFloat(item.quantity || 0);
+                    const buyPrice = parseFloat(item.buy_price || 0);
+                    localTotalCost += (buyPrice * piecesCount);
+                });
+                const localTotalProfit = Math.round((parseFloat(saleData.total_amount || 0) - localTotalCost) * 100) / 100;
 
                 // 2. Insert Sale Record
                 const saleRecord = {
@@ -414,6 +435,8 @@ class IndexedDBManager {
                     total_amount: saleData.total_amount,
                     paid_amount: saleData.paid_amount,
                     change_amount: saleData.change_amount,
+                    total_cost: Math.round(localTotalCost * 100) / 100,
+                    total_profit: localTotalProfit,
                     payment_method: saleData.payment_method || 'cash',
                     transaction_date: nowIso,
                     created_locally_at: nowIso,
@@ -424,6 +447,13 @@ class IndexedDBManager {
 
                 // 3. Insert Sale Items
                 saleData.items.forEach(item => {
+                    const isCarton = (item.sale_type === 'carton');
+                    const piecesPerCarton = parseFloat(item.pieces_per_carton || 1);
+                    const piecesCount = isCarton ? (parseFloat(item.quantity || 0) * piecesPerCarton) : parseFloat(item.quantity || 0);
+                    const cartonQty = isCarton ? parseFloat(item.quantity || 0) : 0;
+                    const buyPrice = parseFloat(item.buy_price || 0);
+                    const itemProfit = Math.round((parseFloat(item.subtotal || (item.quantity * item.price)) - (buyPrice * piecesCount)) * 100) / 100;
+
                     itemsStore.add({
                         sale_uuid: saleUUID,
                         product_id: item.id,
@@ -431,7 +461,12 @@ class IndexedDBManager {
                         quantity: item.quantity,
                         unit_price: item.price,
                         subtotal: item.subtotal || (item.quantity * item.price),
-                        branch_id: saleData.branch_id
+                        branch_id: saleData.branch_id,
+                        sale_type: item.sale_type || 'piece',
+                        carton_quantity: cartonQty,
+                        pieces_count: piecesCount,
+                        buy_price: buyPrice,
+                        item_profit: itemProfit
                     });
                 });
 

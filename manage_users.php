@@ -184,9 +184,10 @@ $today_display = $today_eth['formatted'];
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>የተጠቃሚዎች አስተዳደር - <?php echo htmlspecialchars($current_branch_name); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         :root {
-            --primary: #4361ee;
+            --primary: #4f46e5;
             --primary-dark: #3730a3;
             --primary-light: #e0e7ff;
             --success: #10b981;
@@ -195,7 +196,7 @@ $today_display = $today_eth['formatted'];
             --warning-light: #fef3c7;
             --danger: #ef4444;
             --danger-light: #fee2e2;
-            --purple: #8b5cf6;
+            --purple: #7c3aed;
             --purple-light: #ede9fe;
             --bg-page: #f8fafc;
             --bg-card: #ffffff;

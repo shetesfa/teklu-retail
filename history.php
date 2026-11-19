@@ -488,9 +488,10 @@ if ($is_ajax) {
     <title>Sales History - Aleltu POS</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%); min-height: 100vh; padding: 20px; color: #1e293b; }
         .container { max-width: 1400px; margin: 0 auto; }
 
         .branch-selector-top {
@@ -514,7 +515,7 @@ if ($is_ajax) {
             background: white;
         }
         .branch-info-badge {
-            background: linear-gradient(135deg, #667eea, #764ba2);
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
             color: white;
             padding: 8px 20px;
             border-radius: 30px;
@@ -524,18 +525,18 @@ if ($is_ajax) {
 
         .header { background: white; border-radius: 15px; padding: 25px; margin-bottom: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
         .header h1 { color: #333; font-size: 28px; display: flex; align-items: center; gap: 15px; }
-        .header h1 i { color: #667eea; }
-        .branch-badge { background: linear-gradient(135deg, #667eea, #764ba2); color: white; padding: 8px 20px; border-radius: 30px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; margin-left: 15px; }
-        .back-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; transition: transform 0.3s; text-decoration: none; }
-        .back-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102,126,234,0.4); }
+        .header h1 i { color: #4f46e5; }
+        .branch-badge { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: white; padding: 8px 20px; border-radius: 30px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; margin-left: 15px; }
+        .back-btn { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; transition: transform 0.3s; text-decoration: none; }
+        .back-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(79,70,229,0.4); }
         .summary-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 25px; }
         @media (max-width: 768px) { .summary-cards { grid-template-columns: 1fr; } }
         .card { background: white; border-radius: 15px; padding: 25px; box-shadow: 0 5px 20px rgba(0,0,0,0.08); transition: transform 0.3s; display: flex; align-items: center; gap: 20px; }
         .card:hover { transform: translateY(-5px); }
         .card-icon { width: 70px; height: 70px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
-        .card:nth-child(1) .card-icon { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
-        .card:nth-child(2) .card-icon { background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%); color: white; }
-        .card:nth-child(3) .card-icon { background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%); color: white; }
+        .card:nth-child(1) .card-icon { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: white; }
+        .card:nth-child(2) .card-icon { background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white; }
+        .card:nth-child(3) .card-icon { background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%); color: white; }
         .card-content { flex: 1; }
         .card h3 { color: #666; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
         .card .value { font-size: 32px; font-weight: 700; color: #333; margin-bottom: 5px; line-height: 1; }

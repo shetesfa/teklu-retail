@@ -273,22 +273,23 @@ if (isset($_SESSION['error'])) {
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         :root {
-            --primary: #4361ee;
-            --primary-dark: #3a56d4;
-            --secondary: #7209b7;
-            --success: #4cc9f0;
-            --danger: #f72585;
-            --warning: #f8961e;
-            --info: #4895ef;
-            --dark: #212529;
-            --light: #f8f9fa;
-            --gray: #6c757d;
-            --gray-light: #e9ecef;
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --secondary: #7c3aed;
+            --success: #10b981;
+            --danger: #f43f5e;
+            --warning: #f59e0b;
+            --info: #0ea5e9;
+            --dark: #0f172a;
+            --light: #f8fafc;
+            --gray: #64748b;
+            --gray-light: #f1f5f9;
             --border-radius: 12px;
-            --box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
-            --transition: all 0.3s ease;
+            --box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         * {
@@ -304,7 +305,7 @@ if (isset($_SESSION['error'])) {
 
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%);
             color: var(--dark);
             font-size: 14px;
         }
@@ -1554,12 +1555,12 @@ if (isset($_SESSION['error'])) {
 
                         <?php if (!$is_out_of_stock): ?>
                         <div style="display: flex; gap: 8px; margin-top: 4px;">
-                            <button type="button" class="btn" style="flex: 1; padding: 6px 10px; font-size: 12px; font-weight: 600; background: #3182ce; color: white; border: none; border-radius: 4px; cursor: pointer;"
+                            <button type="button" class="btn" style="flex: 1; padding: 7px 10px; font-size: 12px; font-weight: 700; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: white; border: none; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 8px rgba(37,99,235,0.35);"
                                     onclick="event.stopPropagation(); addProductToCart(<?php echo $product['id']; ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo $product['unit_price']; ?>, 'piece')">
                                 <i class="fas fa-plus"></i> በፍሬ (<?php echo number_format($product['unit_price'], 0); ?> ETB)
                             </button>
                             <?php if ($has_carton): ?>
-                            <button type="button" class="btn" style="flex: 1; padding: 6px 10px; font-size: 12px; font-weight: 600; background: #2b6cb0; color: white; border: none; border-radius: 4px; cursor: pointer;"
+                            <button type="button" class="btn" style="flex: 1; padding: 7px 10px; font-size: 12px; font-weight: 700; background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); color: white; border: none; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 8px rgba(124,58,237,0.35);"
                                     onclick="event.stopPropagation(); addProductToCart(<?php echo $product['id']; ?>, '<?php echo htmlspecialchars(addslashes($product['name']), ENT_QUOTES); ?>', <?php echo $wholesale_p; ?>, 'carton')">
                                 <i class="fas fa-box"></i> በካርቶን (<?php echo number_format($wholesale_p, 0); ?> ETB)
                             </button>
@@ -1866,11 +1867,13 @@ if (isset($_SESSION['error'])) {
                 existingItem.quantity = Math.round((existingItem.quantity + qty) * 100) / 100;
                 existingItem.subtotal = Math.round(existingItem.quantity * price * 100) / 100;
             } else {
+                const buyP = (product && typeof product.buy_price !== 'undefined') ? parseFloat(product.buy_price) : 0;
                 transactionItems.push({ 
                     cartKey: cartKey,
                     id: numId, 
                     name: name, 
                     price: price, 
+                    buy_price: buyP,
                     quantity: qty, 
                     sale_type: saleType,
                     pieces_per_carton: piecesPerCarton,
@@ -2187,7 +2190,8 @@ if (isset($_SESSION['error'])) {
         items.forEach(it => {
             const p = productsData.find(prod => prod.id === it.id || prod.name === it.name);
             if (p) {
-                p.current_stock = Math.max(0, Math.round((p.current_stock - it.quantity) * 100) / 100);
+                const deductPieces = (it.sale_type === 'carton') ? (it.quantity * (it.pieces_per_carton || p.pieces_per_carton || 1)) : it.quantity;
+                p.current_stock = Math.max(0, Math.round((p.current_stock - deductPieces) * 100) / 100);
             }
         });
 

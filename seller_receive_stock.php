@@ -594,29 +594,30 @@ if ($inventory_exists) {
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
     <title>ምርት መቀበያ - <?php echo htmlspecialchars($branch_name); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         :root {
-            --primary: #4361ee;
-            --secondary: #7209b7;
-            --success: #4cc9f0;
-            --success-dark: #00b894;
-            --warning: #f8961e;
-            --danger: #f72585;
-            --info: #3a86ff;
-            --light: #f8f9fa;
-            --dark: #212529;
-            --gray-200: #e9ecef;
-            --gray-600: #6c757d;
+            --primary: #4f46e5;
+            --secondary: #7c3aed;
+            --success: #10b981;
+            --success-dark: #059669;
+            --warning: #f59e0b;
+            --danger: #f43f5e;
+            --info: #0ea5e9;
+            --light: #f8fafc;
+            --dark: #0f172a;
+            --gray-200: #e2e8f0;
+            --gray-600: #64748b;
             --border-radius: 15px;
             --border-radius-sm: 10px;
-            --shadow: 0 8px 30px rgba(0,0,0,0.12);
-            --transition: all 0.3s ease;
+            --shadow: 0 10px 30px rgba(0,0,0,0.25);
+            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
         
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', 'Nyala', 'Abyssinica SIL', sans-serif; }
         
         body { 
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%); 
             min-height: 100vh; 
             padding: 10px; 
             color: var(--dark); 
@@ -627,16 +628,12 @@ if ($inventory_exists) {
             margin: 0 auto; 
             background: white; 
             border-radius: var(--border-radius); 
-            box-shadow: 0 15px 50px rgba(0,0,0,0.2); 
+            box-shadow: 0 15px 50px rgba(0,0,0,0.3); 
             overflow: hidden; 
         }
         
         .dashboard-header { 
-            background: <?php 
-                if ($user_role == 'super_admin') echo 'linear-gradient(135deg, #e74c3c, #c0392b)';
-                elseif ($user_role == 'admin') echo 'linear-gradient(135deg, #f39c12, #e67e22)';
-                else echo 'linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%)';
-            ?>; 
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #06b6d4 100%); 
             color: white; 
             padding: 15px 18px; 
         }
