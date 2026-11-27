@@ -17,9 +17,7 @@ RUN apt-get update \
 
 # Production PHP settings: never show errors (paths, SQL) to visitors;
 # log them to the container log instead.
-RUN printf 'display_errors=Off
-log_errors=On
-' > /usr/local/etc/php/conf.d/production.ini
+RUN printf 'display_errors=Off\nlog_errors=On\n' > /usr/local/etc/php/conf.d/production.ini
 
 # Copy the whole app into the Apache document root.
 COPY . /var/www/html/
