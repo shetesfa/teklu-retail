@@ -36,7 +36,12 @@ if ($user_role == 'super_admin' && isset($_GET['branch_id']) && !empty($_GET['br
 }
 
 // ========== ACCURATE ETHIOPIAN DATE FUNCTIONS ==========
-function getEthiopianDate($gregorian_date = null) {
+// NOTE: named bossGetEthiopianDate (not getEthiopianDate) — config.php
+// already defines getEthiopianDate() and this file requires config.php,
+// so the shared name caused "Cannot redeclare" on every load. This copy
+// keeps its own return shape (full_date + YYYY-MM-DD formatted) which
+// this page's display and hidden form field depend on.
+function bossGetEthiopianDate($gregorian_date = null) {
     if ($gregorian_date === null) {
         $gregorian_date = date('Y-m-d');
     }
@@ -85,7 +90,7 @@ function get_ethiopian_time() {
     return date('h:i A');
 }
 
-$today_ethiopian = getEthiopianDate();
+$today_ethiopian = bossGetEthiopianDate();
 $current_time = get_ethiopian_time();
 
 // ========== CREATE BOSS TRANSACTIONS TABLE IF NOT EXISTS ==========
@@ -1300,7 +1305,7 @@ $history_result = mysqli_query($conn, $history_query);
                             <?php while($row = mysqli_fetch_assoc($history_result)): 
                                 // Format Ethiopian date for display
                                 $eth_parts = explode('-', $row['ethiopian_date']);
-                                $eth_display = $eth_parts[0] . ' ' . getEthiopianDate($row['gregorian_date'])['month_name'] . ' ' . $eth_parts[2];
+                                $eth_display = $eth_parts[0] . ' ' . bossGetEthiopianDate($row['gregorian_date'])['month_name'] . ' ' . $eth_parts[2];
                                 
                                 // Get sales for this date
                                 $sale_date = $row['gregorian_date'];

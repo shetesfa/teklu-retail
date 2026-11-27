@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libpng-dev libjpeg-dev libfreetype6-dev libzip-dev libonig-dev \
     && rm -rf /var/lib/apt/lists/* \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) mysqli pdo_mysql mbstring zip gd \
+    && docker-php-ext-install -j$(nproc) mysqli pdo_mysql mbstring zip gd calendar \
     && a2enmod rewrite headers
 
 # Production PHP settings: never show errors (paths, SQL) to visitors;

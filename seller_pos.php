@@ -2990,10 +2990,18 @@ if (isset($_SESSION['error'])) {
                 applySignal(level);
                 applyLabel(level, rtt);
             } catch (e) {
-                // Fetch failed → treat as offline
-                _pingMs = -2;
-                applySignal(0);
-                applyLabel(0, 0);
+                // Fetch failed. If the browser is offline, show Offline.
+                // If the browser is online the server is just slow or
+                // waking up (Render cold start) — show Slow, not Offline.
+                if (!navigator.onLine) {
+                    _pingMs = -2;
+                    applySignal(0);
+                    applyLabel(0, 0);
+                } else {
+                    _pingMs = 2000;
+                    applySignal(1);
+                    applyLabel(1, 2000);
+                }
             }
         }
 
@@ -3039,6 +3047,12 @@ if (isset($_SESSION['error'])) {
         // ── Online / offline browser events ───────────────────────────
         window.addEventListener('offline', () => { applySignal(0); applyLabel(0, 0); });
         window.addEventListener('online',  () => { measurePing(); });
+
+        // ── Optimistic initial state ──────────────────────────────────
+        // Never leave the label on "Checking…" while the browser is
+        // online — the first ping (below) refines it within seconds.
+        if (navigator.onLine) { _pingMs = -1; applySignal(4); applyLabel(4, -1); }
+        else { applySignal(0); applyLabel(0, 0); }
 
         // ── Start periodic ping ───────────────────────────────────────
         measurePing(); // immediate first check
