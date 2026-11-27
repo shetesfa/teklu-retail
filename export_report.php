@@ -83,8 +83,8 @@ if ($view == 'overview') {
     
     $query = "SELECT 
         'ሽያጭ' as type,
-        seller_name,
-        CONCAT(total_amount, ' ብር') as details,
+        seller_name COLLATE utf8mb4_unicode_ci AS seller_name,
+        CONCAT(total_amount, ' ብር') COLLATE utf8mb4_unicode_ci AS details,
         transaction_date as date
         FROM transactions 
         WHERE DATE(transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -92,8 +92,8 @@ if ($view == 'overview') {
         UNION ALL
         SELECT 
         'ክምችት' as type,
-        seller_name,
-        CONCAT(quantity, ' ', unit, ' - ', item_name) as details,
+        seller_name COLLATE utf8mb4_unicode_ci AS seller_name,
+        CONCAT(quantity, ' ', unit, ' - ', item_name) COLLATE utf8mb4_unicode_ci AS details,
         date_added as date
         FROM stock_logs 
         WHERE DATE(date_added) BETWEEN '$date_from_esc' AND '$date_to_esc'
@@ -101,8 +101,8 @@ if ($view == 'overview') {
         UNION ALL
         SELECT 
         'ተመላሽ' as type,
-        seller_name,
-        CONCAT(quantity, ' ', unit, ' - ', product_name) as details,
+        seller_name COLLATE utf8mb4_unicode_ci AS seller_name,
+        CONCAT(quantity, ' ', unit, ' - ', product_name) COLLATE utf8mb4_unicode_ci AS details,
         gregorian_date as date
         FROM product_returns 
         WHERE DATE(gregorian_date) BETWEEN '$date_from_esc' AND '$date_to_esc'

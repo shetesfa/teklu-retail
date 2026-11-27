@@ -13,8 +13,18 @@ Options -MultiViews
     # Redirect only navigations. Redirecting a POST changes it into a GET in
     # browsers, which breaks every JSON/form endpoint with "Invalid request
     # method" and leaves offline events stuck pending.
+    # NOTE (Render/proxy): Apache builds a relative R=301 redirect from the
+    # container's internal port ($PORT, e.g. 10000), which browsers cannot
+    # reach. Behind a TLS-terminating proxy (X-Forwarded-Proto: https),
+    # build the redirect from the public Host header instead.
     RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
     RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
+    RewriteCond %{HTTP:X-Forwarded-Proto} ^https$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}/%1 [R=301,L,NE]
+
+    RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
+    RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
     RewriteRule ^ /%1 [R=301,L,NE]
 
     # ── STEP 2: Serve real files and directories without rewriting ────────────
