@@ -1,0 +1,29 @@
+# Teklu Retail (Aleltu POS) — Render blueprint (free tier)
+# ------------------------------------------------------------------
+# One free Docker web service: teklu-retail
+#   https://teklu-retail.onrender.com
+# Database is EXTERNAL MySQL (NOT TiDB, per owner decision 2026-11-27).
+# Render has no managed MySQL, so DB_HOST/DB_USER/DB_PASS point at
+# the chosen MySQL host — set in the Render Dashboard only.
+# No secret VALUES in this file — every credential is `sync: false`
+# and is set in the Render Dashboard only (Environment tab).
+# Deploy either from this blueprint OR by creating the service
+# manually in the dashboard — not both, or you get two services.
+services:
+  - type: web
+    name: teklu-retail
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: DB_HOST
+        sync: false # external MySQL host — set in the dashboard only
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        value: teklu_retail
+      - key: DB_USER
+        sync: false # MySQL user for teklu_retail
+      - key: DB_PASS
+        sync: false # MySQL password — set in the dashboard only
