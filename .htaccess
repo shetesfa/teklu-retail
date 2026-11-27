@@ -17,14 +17,18 @@ Options -MultiViews
     # container's internal port ($PORT, e.g. 10000), which browsers cannot
     # reach. Behind a TLS-terminating proxy (X-Forwarded-Proto: https),
     # build the redirect from the public Host header instead.
+    # NOTE: %1 comes from the LAST matched RewriteCond, so the THE_REQUEST
+    # condition (which captures the filename) must sit directly above the
+    # RewriteRule — putting the X-Forwarded-Proto check after it empties %1
+    # and redirects every .php URL to the site root (redirect loop).
     RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
-    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
     RewriteCond %{HTTP:X-Forwarded-Proto} ^https$ [NC]
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
     RewriteRule ^ https://%{HTTP_HOST}/%1 [R=301,L,NE]
 
     RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
-    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
     RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
     RewriteRule ^ /%1 [R=301,L,NE]
 
     # ── STEP 2: Serve real files and directories without rewriting ────────────
