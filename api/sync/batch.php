@@ -22,6 +22,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 // Authenticate request
 api_require_auth();
 
+// SERVER-TRUSTED IDENTITY (audit BLOCKER 1): never trust seller_id /
+// branch_id / seller_name from the client event. The token (or the server
+// session) decides who is syncing; the single branch comes from the server.
+$token_user_id = (int)($GLOBALS['api_user']['user_id'] ?? 0);
+$token_branch_id = (int)getCurrentBranchId($conn, $token_user_id, $GLOBALS['api_user']['role'] ?? 'seller');
+$token_seller_name = 'Seller';
+if ($token_user_id > 0) {
+    $nm_stmt = mysqli_prepare($conn, "SELECT full_name, username FROM users WHERE id = ? LIMIT 1");
+    if ($nm_stmt) {
+        mysqli_stmt_bind_param($nm_stmt, 'i', $token_user_id);
+        mysqli_stmt_execute($nm_stmt);
+        $nm_res = mysqli_stmt_get_result($nm_stmt);
+        if ($nm_row = mysqli_fetch_assoc($nm_res)) {
+            $token_seller_name = trim($nm_row['full_name'] ?? '') !== '' ? trim($nm_row['full_name']) : trim($nm_row['username'] ?? 'Seller');
+        }
+        mysqli_stmt_close($nm_stmt);
+    }
+}
+
 // Rate limit: max 120 batch requests per minute per device
 $rl_identifier = $GLOBALS['api_user']['device_uuid'] ?? ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
 api_rate_limit($rl_identifier, 'sync/batch', 120, 60);
@@ -98,14 +117,14 @@ foreach ($events as $event) {
                     $existing_tx_to_void = mysqli_fetch_assoc(mysqli_stmt_get_result($find_tx));
                     mysqli_stmt_close($find_tx);
 
-                    if ($existing_tx_to_void) {
+                    if ($existing_tx_to_void && (int)$existing_tx_to_void['branch_id'] === $token_branch_id) {
                         mysqli_begin_transaction($conn);
                         try {
                             $tx_id = (int)$existing_tx_to_void['id'];
                             $tx_branch = (int)$existing_tx_to_void['branch_id'];
                             $cancel_reason = trim($event['cancel_reason'] ?? 'Offline Cancellation');
-                            $c_seller = trim($event['seller_name'] ?? $existing_tx_to_void['seller_name']);
-                            $s_id = intval($event['seller_id'] ?? $existing_tx_to_void['seller_id']);
+                            $c_seller = $token_seller_name;
+                            $s_id = $token_user_id;
 
                             // 1. Fetch items from transaction_items table and restore stock
                             $t_items_stmt = mysqli_prepare($conn, "SELECT product_name, quantity, COALESCE(pieces_count, quantity) AS pieces_count FROM transaction_items WHERE transaction_id = ?");
@@ -117,7 +136,9 @@ foreach ($events as $event) {
                                     $it_name = trim($t_it['product_name'] ?? '');
                                     $it_qty  = floatval($t_it['pieces_count'] ?? $t_it['quantity'] ?? 0);
                                     if (!empty($it_name) && $it_qty > 0) {
-                                        $rst = mysqli_prepare($conn, "UPDATE seller_inventory SET current_stock = current_stock + ?, last_updated = NOW() WHERE item_name = ? AND branch_id = ?");
+                                        // Restore exactly ONE stock row (the one the sale most
+                                        // likely came from), never every matching row.
+                                        $rst = mysqli_prepare($conn, "UPDATE seller_inventory SET current_stock = current_stock + ?, last_updated = NOW() WHERE item_name = ? AND branch_id = ? ORDER BY current_stock DESC LIMIT 1");
                                         if ($rst) {
                                             mysqli_stmt_bind_param($rst, 'dsi', $it_qty, $it_name, $tx_branch);
                                             mysqli_stmt_execute($rst);
@@ -169,9 +190,17 @@ foreach ($events as $event) {
                 }
             }
 
-            $results[] = ['event_uuid' => $event_uuid, 'sale_uuid' => $sale_uuid,
-                'event_type' => 'SALE_CANCELLED', 'status' => 'SYNCED',
-                'message' => 'Cancellation report saved and verified'];
+            if ($existing_tx_to_void && (int)$existing_tx_to_void['branch_id'] !== $token_branch_id) {
+                // The sale belongs to a different branch — do not touch it.
+                $results[] = ['event_uuid' => $event_uuid, 'sale_uuid' => $sale_uuid,
+                    'event_type' => 'SALE_CANCELLED', 'status' => 'FAILED',
+                    'code' => 'BRANCH_MISMATCH',
+                    'message' => 'Sale belongs to a different branch and was not cancelled'];
+            } else {
+                $results[] = ['event_uuid' => $event_uuid, 'sale_uuid' => $sale_uuid,
+                    'event_type' => 'SALE_CANCELLED', 'status' => 'SYNCED',
+                    'message' => 'Cancellation report saved and verified'];
+            }
         } else {
             mysqli_stmt_close($cancel_log);
             $results[] = ['event_uuid' => $event_uuid, 'event_type' => 'SALE_CANCELLED',
@@ -200,9 +229,10 @@ foreach ($events as $event) {
         $inv_id    = intval($event['inventory_id'] ?? 0);
         $new_qty   = floatval($event['new_quantity'] ?? 0);
         $reason    = trim($event['reason'] ?? 'Offline Stock Adjustment');
-        $b_id      = intval($event['branch_id'] ?? 1);
-        $s_name    = trim($event['seller_name'] ?? 'Seller');
-        $s_id      = intval($event['seller_id'] ?? 0);
+        // Server-trusted identity: the token decides seller + branch.
+        $b_id      = $token_branch_id;
+        $s_name    = $token_seller_name;
+        $s_id      = $token_user_id;
 
         mysqli_begin_transaction($conn);
         try {
@@ -280,10 +310,11 @@ foreach ($events as $event) {
     }
     mysqli_stmt_close($check_stmt);
 
-    // Process Sale Event
-    $seller_id      = intval($event['seller_id'] ?? ($_SESSION['user_id'] ?? 0));
-    $seller_name    = trim($event['seller_name'] ?? ($_SESSION['full_name'] ?? 'Seller'));
-    $branch_id      = intval($event['branch_id'] ?? ($_SESSION['branch_id'] ?? 1));
+    // Process Sale Event — server-trusted identity: the token decides
+    // seller + branch, never the client event.
+    $seller_id      = $token_user_id;
+    $seller_name    = $token_seller_name;
+    $branch_id      = $token_branch_id;
     $paid_amount    = floatval($event['paid_amount'] ?? 0);
     $payment_method = trim($event['payment_method'] ?? 'cash');
     $created_local  = !empty($event['created_locally_at']) ? date('Y-m-d H:i:s', strtotime($event['created_locally_at'])) : date('Y-m-d H:i:s');
@@ -309,6 +340,10 @@ foreach ($events as $event) {
         $server_total_cost = 0.0;
         $conflict_detected = false;
         $conflict_item = null;
+        // Running remainder per stock row: the same product twice in one
+        // sale must not oversell (each line was checked against the same
+        // untouched DB value before).
+        $remaining_stock = [];
 
         // PASS 1: Validate prices & lock inventory with FOR UPDATE
         foreach ($items as $item) {
@@ -356,7 +391,10 @@ foreach ($events as $event) {
             $inv_row = mysqli_fetch_assoc($inv_res);
             mysqli_stmt_close($inv_stmt);
 
-            $avail_stock = $inv_row ? floatval($inv_row['current_stock']) : 0.0;
+            $stock_row_id = (int)($inv_row['id'] ?? 0);
+            $avail_stock = ($stock_row_id > 0 && isset($remaining_stock[$stock_row_id]))
+                ? $remaining_stock[$stock_row_id]
+                : ($inv_row ? floatval($inv_row['current_stock']) : 0.0);
             if ($unit_buy_price <= 0 && $inv_row && floatval($inv_row['buy_money']) > 0) {
                 $unit_buy_price = floatval($inv_row['buy_money']);
             }
@@ -371,6 +409,9 @@ foreach ($events as $event) {
                     'available_qty' => $avail_stock
                 ];
                 break;
+            }
+            if ($stock_row_id > 0) {
+                $remaining_stock[$stock_row_id] = $avail_stock - $pieces_count;
             }
 
             $subtotal = round($price * $quantity, 2);
@@ -394,6 +435,20 @@ foreach ($events as $event) {
                 'item_profit'     => $item_profit,
                 'stock_row_id'    => $inv_row['id'] ?? 0
             ];
+        }
+
+        // An offline sale whose every line has quantity <= 0 must not become
+        // a 0 ETB transaction with no items.
+        if (empty($validated_items)) {
+            mysqli_rollback($conn);
+            $results[] = [
+                'event_uuid' => $event_uuid,
+                'sale_uuid'  => $sale_uuid,
+                'status'     => 'FAILED',
+                'code'       => 'EMPTY_SALE',
+                'message'    => 'Sale has no items with quantity greater than 0'
+            ];
+            continue;
         }
 
         // Handle Conflict case
