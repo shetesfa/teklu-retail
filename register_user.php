@@ -18,16 +18,7 @@ $current_username = $_SESSION['username'] ?? '';
 $user_branch = getUserBranch($conn, $user_id);
 $current_branch_id = getCurrentBranchId($conn, $user_id, $user_role);
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-$all_branches = [];
-if ($user_role == 'super_admin') {
- $branches_query = "SELECT * FROM places WHERE status = 'active' ORDER BY place_name";
-    $branches_result = mysqli_query($conn, $branches_query);
-    if ($branches_result) {
-        while($branch = mysqli_fetch_assoc($branches_result)) {
-  $all_branches[] = $branch;
-        }
-    }
-}
+// Single-branch system: no branch list — everyone uses the one branch.
 $error = $success = '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
@@ -42,12 +33,8 @@ if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
         : ['admin', 'manager', 'cashier', 'seller', 'boss'];
     $role            = in_array($_POST['role'] ?? '', $allowed_roles, true) ? $_POST['role'] : 'seller';
     
-    // Determine which branch to assign
-    if ($user_role == 'super_admin' && isset($_POST['branch_id']) && !empty($_POST['branch_id'])) {
-        $assign_branch_id = intval($_POST['branch_id']);
- } else {
-        $assign_branch_id = $current_branch_id;
-    }
+    // Single-branch system: every new user goes to the one branch.
+    $assign_branch_id = $current_branch_id;
     
     $created_by = $_SESSION['user_id'] ?? 0;
     
@@ -384,19 +371,9 @@ width: 100%;
                     <input type="hidden" name="csrf_token" value="<?php echo getCsrfToken(); ?>">
                     <input type="hidden" name="register_user" value="1">
                     
-                    <!-- Branch Selector / Display -->
+                    <!-- Branch Display (single branch) -->
                     <div class="form-group">
                         <label><i class="fas fa-store"></i> የሚመዘገብበት ቅርንጫፍ</label>
-                        <?php if($user_role == 'super_admin' && !empty($all_branches)): ?>
-                            <select name="branch_id" class="form-control" required id="branchSelect">
-                                <option value="">-- ቅርንጫፍ ይምረጡ --</option>
-                                <?php foreach($all_branches as $branch): ?>
-                                    <option value="<?php echo $branch['id']; ?>" <?php echo ($branch['id'] == $current_branch_id) ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($branch['place_name']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        <?php else: ?>
                             <div class="branch-display">
                                 <i class="fas fa-store" style="color:#667eea;font-size:18px;"></i>
                                 <div class="branch-display-info">
@@ -405,7 +382,6 @@ width: 100%;
                                 </div>
                             </div>
                             <input type="hidden" name="branch_id" id="branchSelect" value="<?php echo $current_branch_id; ?>">
-                        <?php endif; ?>
  </div>
                     
                     <div class="form-group">

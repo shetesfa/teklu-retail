@@ -11,11 +11,8 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'admin' && $_SESSION[
 $user_id = $_SESSION['user_id'];
 $user_role = $_SESSION['role'];
 
-// Force branch validation
+// Force branch validation (single-branch system: always the one branch)
 $branch_id = getCurrentBranchId($conn, $user_id, $user_role);
-if ($user_role === 'super_admin' && isset($_GET['branch_id']) && (int)$_GET['branch_id'] > 0) {
-    $branch_id = (int)$_GET['branch_id'];
-}
 $branch_name = getCurrentBranchName($conn, $branch_id);
 
 // Filters

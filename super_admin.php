@@ -55,47 +55,17 @@ if (!function_exists('setBranchSession')) {
 }
 
 // Initialize branch variables
-$current_branch_id = 0;  // 0 means "select a branch"
-$current_branch_name = 'Select Branch';
-
-// Get all branches for dropdown
+// SINGLE-BRANCH SYSTEM: there is only one branch — no selection.
+// (Matches config.php: first active place, lowest id.)
 $all_branches = getAllBranches($conn);
-
-// Get branch info based on role
-if ($user_role == 'super_admin') {
-    // Handle branch selection from GET or SESSION
-    if (isset($_GET['branch_id']) && $_GET['branch_id'] !== '' && $_GET['branch_id'] > 0) {
-        $selected_branch_id = intval($_GET['branch_id']);
-        $branch_name = getCurrentBranchName($conn, $selected_branch_id);
-        $current_branch_id = $selected_branch_id;
-        $current_branch_name = $branch_name;
-        setBranchSession($selected_branch_id, $branch_name);
-    } elseif (isset($_SESSION['branch_id']) && $_SESSION['branch_id'] > 0) {
-        $current_branch_id = $_SESSION['branch_id'];
-        $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-    } elseif (isset($_SESSION['selected_branch_id']) && $_SESSION['selected_branch_id'] > 0) {
-        $current_branch_id = $_SESSION['selected_branch_id'];
-        $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-    } elseif (isset($_SESSION['current_branch_id']) && $_SESSION['current_branch_id'] > 0) {
-        $current_branch_id = $_SESSION['current_branch_id'];
-        $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-    } elseif (!empty($all_branches)) {
-        // Default to first branch
-        $current_branch_id = $all_branches[0]['id'];
-        $current_branch_name = $all_branches[0]['place_name'];
-        setBranchSession($current_branch_id, $current_branch_name);
-    }
-}else {
-    // For admin users, they are tied to a specific branch
-    $user_branch = getUserBranch($conn, $user_id);
-    if ($user_branch && $user_branch['branch_id']) {
-        $current_branch_id = $user_branch['branch_id'];
-        $current_branch_name = $user_branch['branch_name'] ?? getCurrentBranchName($conn, $current_branch_id);
-    } else {
-        $current_branch_id = 'all';
-        $current_branch_name = 'All Branches';
-    }
+$current_branch_id = 1;
+$current_branch_name = 'Main Branch';
+if (!empty($all_branches)) {
+    usort($all_branches, function ($a, $b) { return (int)$a['id'] - (int)$b['id']; });
+    $current_branch_id = (int)$all_branches[0]['id'];
+    $current_branch_name = $all_branches[0]['place_name'];
 }
+setBranchSession($current_branch_id, $current_branch_name);
 
 $excluded_user_ids = [3];
 
@@ -577,23 +547,6 @@ if($transactions_table_exists) {
             <div class="badge">ሱፐር አድሚን</div>
         </div>
 
-        <?php if($_SESSION['role'] == 'super_admin' && !empty($all_branches)): ?>
-        <div class="branch-selector">
-            <form method="GET" action="">
-                <i class="fas fa-store"></i>
-                <label>Select Branch:</label>
-               <select name="branch_id" onchange="this.form.submit()">
-    <option value="">-- Select Branch --</option>
-    <?php foreach($all_branches as $branch): ?>
-    <option value="<?php echo $branch['id']; ?>" <?php echo ($current_branch_id == $branch['id']) ? 'selected' : ''; ?>>
-        🏪 <?php echo htmlspecialchars($branch['place_name']); ?>
-    </option>
-    <?php endforeach; ?>
-</select>
-            </form>
-        </div>
-        <?php endif; ?>
-      
         <div class="user-info">
             <div class="user-avatar"><i class="fas fa-user-shield"></i></div>
             <div class="user-details">
@@ -606,7 +559,6 @@ if($transactions_table_exists) {
             <li class="nav-item"><a href="admin_dashboard.php" class="nav-link"><i class="fas fa-boxes"></i><span>ምርት ሽያጭ መቆጣጠሪያ</span></a></li>
             <li class="nav-item"><a href="history.php" class="nav-link"><i class="fas fa-history"></i><span>የሽያጭ ማህደር</span></a></li>
             <li class="nav-item"><a href="seller_pos.php" class="nav-link"><i class="fas fa-store"></i><span>የመሸጫ ገጽ</span></a></li>
-            <li class="nav-item"><a href="branch_controller.php" class="nav-link"><i class="fas fa-code-branch"></i><span>Branch Controller</span></a></li>
             <li class="nav-item"><a href="super_delete_manager.php" class="nav-link"><i class="fas fa-user-shield"></i><span>Data Delete Manager</span></a></li>
         </ul>
         <div class="logout-section">

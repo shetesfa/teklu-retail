@@ -64,17 +64,7 @@ $user_role = $_SESSION['role'] ?? 'seller';
 $current_branch_id = getCurrentBranchId($conn, $user_id, $user_role);
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
 
-// Get all branches for super admin dropdown
-$all_branches = [];
-if ($user_role == 'super_admin') {
-    $branches_query = "SELECT id, place_name FROM places WHERE status = 'active' ORDER BY place_name";
-    $branches_result = mysqli_query($conn, $branches_query);
-    if ($branches_result) {
-        while($branch = mysqli_fetch_assoc($branches_result)) {
-            $all_branches[] = $branch;
-        }
-    }
-}
+// Single-branch system: no branch dropdown — everyone uses the one branch.
 
 // Get filter period with validation
 $allowed_periods = ['3days', '1week', '2weeks', '3weeks', '1month', '2months', '3months', '6months', '9months', '1year', 'custom'];
@@ -949,19 +939,6 @@ $current_gregorian_date = date('F j, Y');
                 </a>
             </div>
             
-            <?php if ($user_role == 'super_admin' && !empty($all_branches)): ?>
-            <div class="branch-selector-container">
-                <label><i class="fas fa-store"></i> ቅርንጫፍ ምረጥ:</label>
-                <select class="branch-dropdown" onchange="changeBranch(this.value)">
-                    <?php foreach($all_branches as $branch): ?>
-                        <option value="<?php echo $branch['id']; ?>" <?php echo ($current_branch_id == $branch['id']) ? 'selected' : ''; ?>>
-                            <?php echo htmlspecialchars($branch['place_name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php endif; ?>
-            
             <div class="current-branch-badge">
                 <i class="fas fa-store"></i> <?php echo htmlspecialchars($current_branch_name); ?>
             </div>
@@ -1309,18 +1286,6 @@ $current_gregorian_date = date('F j, Y');
                 window.scrollTo(0, 0);
             }
         };
-
-        // Change branch function for super admin
-        function changeBranch(branchId) {
-            if (branchId) {
-                let url = window.location.pathname + '?branch_id=' + branchId;
-                // Preserve current period and view
-                const period = '<?php echo $period; ?>';
-                const view = '<?php echo $view; ?>';
-                url += '&period=' + period + '&view=' + view;
-                window.location.href = url;
-            }
-        }
 
         <?php if (!empty($chart_dates) && !empty($chart_revenue)): ?>
         // Sales Chart

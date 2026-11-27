@@ -17,17 +17,7 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] === 'seller') {
 }
 
 $current_branch_id = getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['role']);
-if ($_SESSION['role'] === 'super_admin' && isset($_GET['branch_id']) && intval($_GET['branch_id']) > 0) {
-    $current_branch_id = intval($_GET['branch_id']);
-}
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-
-// Branch list (super admin only)
-$all_branches = [];
-if ($_SESSION['role'] === 'super_admin') {
-    $r = mysqli_query($conn, "SELECT id, place_name FROM places WHERE status='active' ORDER BY place_name");
-    if ($r) while ($row = mysqli_fetch_assoc($r)) $all_branches[] = $row;
-}
 
 // Products for this branch (used for the filter checklist)
 $products = [];
@@ -1070,17 +1060,6 @@ table.report-table tr:hover td { background: #e2e8f0; }
         <input type="hidden" name="product_ids" id="productIdsInput" value="<?php echo htmlspecialchars(implode(',', $selected_product_ids)); ?>">
 
         <div class="card no-print">
-            <?php if ($_SESSION['role'] === 'super_admin' && !empty($all_branches)): ?>
-            <div style="margin-bottom:16px;">
-                <label><i class="fas fa-store"></i> ቅርንጫፍ / Branch</label>
-                <select name="branch_id" onchange="document.getElementById('filterForm').submit()">
-                    <?php foreach ($all_branches as $b): ?>
-                    <option value="<?php echo $b['id']; ?>" <?php echo ($current_branch_id == $b['id']) ? 'selected' : ''; ?>>🏪 <?php echo htmlspecialchars($b['place_name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php endif; ?>
-
             <h2><i class="fas fa-calendar-alt"></i> ቀናት ይምረጡ / Choose Days</h2>
             <div class="mode-tabs">
                 <div class="mode-tab" id="tabRange" onclick="setMode('range')"><i class="fas fa-calendar-week"></i> ተከታታይ ክልል (Date Range)</div>

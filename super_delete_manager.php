@@ -14,8 +14,7 @@ if (empty($_SESSION['delete_csrf_token'])) {
     $_SESSION['delete_csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$branch_id_filter = isset($_GET['branch_id']) && $_GET['branch_id'] !== '' ? intval($_GET['branch_id']) : 0; // 0 = all branches
-$branches = getAllBranches($conn);
+$branch_id_filter = 0; // Single-branch system: always all (the one) branches.
 
 $tab       = $_GET['tab'] ?? 'transactions';
 $allowed_tabs = ['transactions', 'stock_logs', 'product_returns', 'withdrawals'];
@@ -310,15 +309,6 @@ tr:hover { background:#fff8f8; }
     <div class="controls">
         <form method="GET">
             <input type="hidden" name="tab" value="<?php echo htmlspecialchars($tab); ?>">
-            <div>
-                <label>Branch</label>
-                <select name="branch_id">
-                    <option value="0">All Branches</option>
-                    <?php foreach ($branches as $b): ?>
-                        <option value="<?php echo $b['id']; ?>" <?php echo $branch_id_filter==$b['id']?'selected':''; ?>><?php echo htmlspecialchars($b['place_name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
             <div>
                 <label>Search</label>
                 <input type="text" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="seller / item name">

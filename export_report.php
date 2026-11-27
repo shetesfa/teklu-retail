@@ -34,9 +34,6 @@ if (!isset($_GET['period']) && isset($_GET['date_range'])) {
 
 // Get branch info
 $current_branch_id = getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['role']);
-if ($_SESSION['role'] === 'super_admin' && isset($_GET['branch_id']) && intval($_GET['branch_id']) > 0) {
-    $current_branch_id = intval($_GET['branch_id']);
-}
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
 
 // Date ranges based on period

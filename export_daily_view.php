@@ -17,18 +17,8 @@ $user_id = $_SESSION['user_id'];
 $user_role = $_SESSION['role'] ?? 'seller';
 
 // Branches for super admin
-$all_branches = ($user_role === 'super_admin') ? getAllBranches($conn) : [];
-
-// Branch always comes from the logged-in user's own branch. Only a
-// super_admin may pick a different branch via ?branch_id=; everyone else
-// gets their own branch regardless of what's in the URL.
+// Single-branch system: the branch always comes from the login, never the URL.
 $branch_id = getCurrentBranchId($conn, $user_id, $user_role);
-if ($user_role === 'super_admin' && isset($_GET['branch_id']) && (int)$_GET['branch_id'] > 0) {
-    $branch_id = (int)$_GET['branch_id'];
-}
-if ($branch_id <= 0 && !empty($all_branches)) {
-    $branch_id = (int)$all_branches[0]['id'];
-}
 $branch_name = getCurrentBranchName($conn, $branch_id);
 
 // Ethiopian Months Array
@@ -740,20 +730,7 @@ if (isset($_GET['export_excel'])) {
     <div class="branch-header">
         <div class="branch-name">
             <i class="fas fa-store"></i> 
-            <?php if ($_SESSION['role'] === 'super_admin' && !empty($all_branches)): ?>
-                <form method="GET" style="display:inline; margin:0;" id="branchForm">
-                    <input type="hidden" name="date" value="<?php echo htmlspecialchars($selected_date); ?>">
-                    <select name="branch_id" onchange="document.getElementById('branchForm').submit()" style="background:#0F172A; color:#FBBF24; font-weight:800; font-size:16px; padding:6px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); outline:none; cursor:pointer;">
-                        <?php foreach ($all_branches as $b): ?>
-                            <option value="<?php echo $b['id']; ?>" <?php echo ($branch_id == $b['id']) ? 'selected' : ''; ?>>
-                                🏪 <?php echo htmlspecialchars($b['place_name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </form>
-            <?php else: ?>
-                <span>ቅርንጫፍ: <?php echo htmlspecialchars($branch_name); ?></span>
-            <?php endif; ?>
+            <span>ቅርንጫፍ: <?php echo htmlspecialchars($branch_name); ?></span>
         </div>
         <div class="branch-badge">
             <i class="fas fa-calendar-day"></i> ዛሬ: <?php echo $current_ethiopian['formatted']; ?>
@@ -763,14 +740,14 @@ if (isset($_GET['export_excel'])) {
     <!-- Navigation & Date Controls -->
     <div class="nav-bar">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <a href="?branch_id=<?php echo $branch_id; ?>&date=<?php echo $prev_date; ?>" class="nav-btn"><i class="fas fa-chevron-left"></i> ትናንት</a>
+            <a href="?date=<?php echo $prev_date; ?>" class="nav-btn"><i class="fas fa-chevron-left"></i> ትናንት</a>
             
             <div class="date-display-badge" onclick="openDateModal()" title="ቀን ለመቀየር ይጫኑ">
                 <i class="fas fa-calendar-alt" style="color:var(--accent);"></i>
                 <span><?php echo $eth_date_display; ?></span>
             </div>
 
-            <a href="?branch_id=<?php echo $branch_id; ?>&date=<?php echo $next_date; ?>" class="nav-btn">ነገ <i class="fas fa-chevron-right"></i></a>
+            <a href="?date=<?php echo $next_date; ?>" class="nav-btn">ነገ <i class="fas fa-chevron-right"></i></a>
         </div>
 
         <div class="nav-actions">
@@ -778,11 +755,11 @@ if (isset($_GET['export_excel'])) {
                 <i class="fas fa-calendar-check"></i> ቀን ምረጥ (Pick Date)
             </button>
             <?php if ($selected_date !== $current_ethiopian['short']): ?>
-                <a href="?branch_id=<?php echo $branch_id; ?>&date=<?php echo $current_ethiopian['short']; ?>" class="nav-btn today">
+                <a href="?date=<?php echo $current_ethiopian['short']; ?>" class="nav-btn today">
                     <i class="fas fa-sun"></i> ዛሬ (Today)
                 </a>
             <?php endif; ?>
-            <a href="?export_excel=1&branch_id=<?php echo $branch_id; ?>&date=<?php echo $selected_date; ?>" class="nav-btn excel">
+            <a href="?export_excel=1&date=<?php echo $selected_date; ?>" class="nav-btn excel">
                 <i class="fas fa-file-excel"></i> Excel (.xlsx)
             </a>
             <button type="button" onclick="window.print()" class="nav-btn print">
@@ -1178,7 +1155,7 @@ function onEthCalSelectChange() {
 
 function navigateToEthDate(dateStr) {
     if (dateStr) {
-        window.location.href = 'export_daily_view.php?branch_id=' + branchId + '&date=' + encodeURIComponent(dateStr);
+        window.location.href = 'export_daily_view.php?date=' + encodeURIComponent(dateStr);
     }
 }
 

@@ -40,13 +40,6 @@ if ($branch_id <= 0 && $user_role != 'super_admin') {
     die("ERROR: No branch assigned. Please contact administrator.");
 }
 
-// For super admin, allow branch switching via URL
-if ($user_role == 'super_admin' && isset($_GET['branch_id']) && !empty($_GET['branch_id']) && $_GET['branch_id'] > 0) {
-    $branch_id = intval($_GET['branch_id']);
-    $branch_name = getCurrentBranchName($conn, $branch_id);
-    setBranchSession($branch_id, $branch_name);
-}
-
 // NON-superadmin users CANNOT change branch
 if ($user_role != 'super_admin') {
     if (isset($_SESSION['branch_id']) && $_SESSION['branch_id'] > 0) {
@@ -1346,27 +1339,6 @@ if (isset($_SESSION['error'])) {
             </div>
         </div>
         <div class="header-controls">
-            <?php if ($user_role == 'super_admin'): ?>
-            <div class="branch-selector">
-                <i class="fas fa-store"></i>
-                <select id="branchSelector" onchange="changeBranch(this.value)">
-                    <option value="">ምረጥ</option>
-                    <?php 
-                    $branches = getAllBranches($conn);
-                    if ($branches && is_array($branches)):
-                        foreach($branches as $b): 
-                    ?>
-                    <option value="<?php echo htmlspecialchars($b['id']); ?>" <?php echo ($branch_id == $b['id']) ? 'selected' : ''; ?>>
-                        <?php echo htmlspecialchars($b['place_name']); ?>
-                    </option>
-                    <?php 
-                        endforeach;
-                    endif;
-                    ?>
-                </select>
-            </div>
-            <?php endif; ?>
-            
             <div class="branch-badge">
                 <i class="fas fa-store"></i> <?php echo htmlspecialchars($branch_name); ?>
             </div>
@@ -1616,12 +1588,6 @@ if (isset($_SESSION['error'])) {
     let userRole = '<?php echo addslashes($user_role); ?>';
     let csrfToken = '<?php echo getCsrfToken(); ?>';
     let isLoading = false;
-
-    function changeBranch(branchId) {
-        if (branchId) {
-            window.location.href = 'seller_pos.php?branch_id=' + encodeURIComponent(branchId);
-        }
-    }
 
     function updateEthiopianTime() {
         try {

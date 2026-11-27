@@ -20,10 +20,7 @@ if ($branch_id <= 0) {
     $branch_id = (int)getCurrentBranchId($conn, $user_id, $user_role);
 }
 
-// Only admin, super_admin, or boss can request a specific branch
-if (isset($_GET['branch_id']) && (int)$_GET['branch_id'] > 0 && in_array($user_role, ['admin', 'super_admin', 'boss'], true)) {
-    $branch_id = (int)$_GET['branch_id'];
-}
+// Single-branch system: the branch always comes from the login, never the URL.
 
 $stmt = mysqli_prepare($conn,
     "SELECT id, rule_name, rule_scope, target_id, max_offline_qty, allow_offline,

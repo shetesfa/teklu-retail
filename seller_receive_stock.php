@@ -17,14 +17,7 @@ $user_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
 $user_role = $_SESSION['role'] ?? 'seller';
 
 // Get branch info based on user role
-$user_branch = getUserBranch($conn, $user_id);
-
-// For super admin, allow branch switching via URL
-if ($user_role == 'super_admin' && isset($_GET['branch_id']) && !empty($_GET['branch_id'])) {
-    $branch_id = intval($_GET['branch_id']);
-    $branch_name = getCurrentBranchName($conn, $branch_id);
-    setBranchSession($branch_id, $branch_name);
-} else {
+$user_branch = getUserBranch($conn, $user_id); else {
     $branch_id = getCurrentBranchId($conn, $user_id, $user_role);
     $branch_name = getCurrentBranchName($conn, $branch_id);
 }
@@ -539,7 +532,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
         $_SESSION['message_type'] = "warning";
     }
     
-    header("Location: seller_receive_stock.php" . ($user_role == 'super_admin' && isset($_GET['branch_id']) ? '?branch_id=' . $_GET['branch_id'] : ''));
+    header("Location: seller_receive_stock.php");
     exit();
 }
 
@@ -1330,26 +1323,9 @@ if ($inventory_exists) {
                 </div>
                 
                 <div class="header-actions">
-                    <?php if ($user_role == 'super_admin'): ?>
-                    <div class="branch-selector">
-                        <i class="fas fa-store"></i>
-                        <select onchange="changeBranch(this.value)">
-                            <option value="">ምረጥ</option>
-                            <?php 
-                            $branches = getAllBranches($conn);
-                            foreach($branches as $b): 
-                            ?>
-                            <option value="<?php echo $b['id']; ?>" <?php echo ($branch_id == $b['id']) ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($b['place_name']); ?>
-                            </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <?php endif; ?>
-                    
                     <button class="refresh-btn" onclick="location.reload()"><i class="fas fa-sync-alt"></i> አድስ</button>
                     <button class="btn btn-excel" onclick="openExportModal()"><i class="fas fa-file-excel"></i> ኤክሴል አውርድ</button>
-                    <a href="seller_pos.php<?php echo ($user_role == 'super_admin' && isset($_GET['branch_id'])) ? '?branch_id=' . $_GET['branch_id'] : ''; ?>" class="btn btn-pos"><i class="fas fa-shopping-cart"></i> ወደ ሽያጭ</a>
+                    <a href="seller_pos.php" class="btn btn-pos"><i class="fas fa-shopping-cart"></i> ወደ ሽያጭ</a>
                     <a href="logout.php" class="btn btn-back"><i class="fas fa-sign-out-alt"></i> ውጣ</a>
                 </div>
             </div>
@@ -1559,12 +1535,6 @@ if ($inventory_exists) {
         let allHasMore = true;
         let allLoading = false;
         let allTotalRecords = <?php echo $total_records; ?>;
-        
-        function changeBranch(branchId) {
-            if (branchId) {
-                window.location.href = 'seller_receive_stock.php?branch_id=' + branchId;
-            }
-        }
         
         function switchTab(tab) {
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -1818,11 +1788,6 @@ if ($inventory_exists) {
         function exportToExcel() {
             const dateFilter = document.getElementById('exportDateFilter').value;
             let url = 'seller_receive_stock.php?export_excel=1&date_filter=' + encodeURIComponent(dateFilter);
-            
-            <?php if ($user_role == 'super_admin' && isset($_GET['branch_id'])): ?>
-            url += '&branch_id=<?php echo $_GET['branch_id']; ?>';
-            <?php endif; ?>
-            
             closeExportModal();
             window.location.href = url;
         }

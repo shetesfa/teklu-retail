@@ -28,10 +28,7 @@ api_require_auth();
 $user      = $GLOBALS['api_user'];
 $branch_id = (int)($user['branch_id'] ?? 0);
 
-// Admin/boss can request a specific branch
-if (isset($_GET['branch_id']) && in_array($user['role'], ['admin', 'super_admin', 'boss'], true)) {
-    $branch_id = (int)$_GET['branch_id'];
-}
+// Single-branch system: the branch always comes from the login, never the URL.
 if ($branch_id <= 0) {
     echo json_encode(['success' => false, 'error' => 'INVALID_BRANCH', 'message' => 'A valid branch_id is required.']);
     exit;

@@ -1149,10 +1149,10 @@ function format_gregorian_datetime_12hr($datetime) {
     <div class="container">
         <!-- Upper Navigation Bar -->
         <div class="top-nav-bar">
-            <a href="seller_pos.php<?php echo ($user_role == 'super_admin' && isset($_GET['branch_id'])) ? '?branch_id=' . $_GET['branch_id'] : ''; ?>" class="nav-btn primary">
+            <a href="seller_pos.php" class="nav-btn primary">
                 <i class="fas fa-store"></i> ወደ መሸጫ ተመለስ
             </a>
-            <a href="seller_receive_stock.php<?php echo ($user_role == 'super_admin' && isset($_GET['branch_id'])) ? '?branch_id=' . $_GET['branch_id'] : ''; ?>" class="nav-btn secondary">
+            <a href="seller_receive_stock.php" class="nav-btn secondary">
                 <i class="fas fa-truck-loading"></i> ክምችት መቀበል
             </a>
             <button class="nav-btn secondary" onclick="window.print()">

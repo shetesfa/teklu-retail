@@ -28,13 +28,6 @@ $user_branch = getUserBranch($conn, $user_id);
 $current_branch_id = getCurrentBranchId($conn, $user_id, $user_role);
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
 
-// For super admin, allow branch switching via URL
-if ($user_role == 'super_admin' && isset($_GET['branch_id']) && !empty($_GET['branch_id'])) {
-    $current_branch_id = intval($_GET['branch_id']);
-    $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-    setBranchSession($current_branch_id, $current_branch_name);
-}
-
 // ========== ACCURATE ETHIOPIAN DATE FUNCTIONS ==========
 // NOTE: named bossGetEthiopianDate (not getEthiopianDate) — config.php
 // already defines getEthiopianDate() and this file requires config.php,
@@ -196,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_boss'])) {
     }
     
     // Redirect to prevent form resubmission
-    header("Location: boss_receive.php" . ($user_role == 'super_admin' && isset($_GET['branch_id']) ? '?branch_id=' . $_GET['branch_id'] : ''));
+    header("Location: boss_receive.php");
     exit();
 }
 
@@ -1049,23 +1042,6 @@ $history_result = mysqli_query($conn, $history_query);
                 </div>
             </div>
             
-            <?php if ($user_role == 'super_admin'): ?>
-            <div class="branch-selector">
-                <i class="fas fa-store"></i>
-                <select onchange="changeBranch(this.value)">
-                    <option value="">ምረጥ</option>
-                    <?php 
-                    $branches = getAllBranches($conn);
-                    foreach($branches as $b): 
-                    ?>
-                    <option value="<?php echo $b['id']; ?>" <?php echo ($current_branch_id == $b['id']) ? 'selected' : ''; ?>>
-                        <?php echo htmlspecialchars($b['place_name']); ?>
-                    </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php endif; ?>
-            
             <div class="ethiopian-time">
                 <i class="fas fa-clock"></i>
                 <?php echo $current_time; ?>
@@ -1399,13 +1375,6 @@ $history_result = mysqli_query($conn, $history_query);
     </div>
 
     <script>
-        // Change branch function for super admin
-        function changeBranch(branchId) {
-            if (branchId) {
-                window.location.href = 'boss_receive.php?branch_id=' + branchId;
-            }
-        }
-
         // Calculate total function
         function calculateTotal() {
             const cash = parseFloat(document.getElementById('cash').value) || 0;

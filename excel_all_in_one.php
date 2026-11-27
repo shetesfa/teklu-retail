@@ -12,18 +12,9 @@ if ($user_role != 'admin' && $user_role != 'super_admin') {
     die("Access denied. Only administrators can access this page.");
 }
 
-// Get branch info
+// Get branch info (single-branch system: always the one branch)
 $branch_id = getCurrentBranchId($conn, $user_id, $user_role);
 $branch_name = getCurrentBranchName($conn, $branch_id);
-
-// If super admin selected a different branch via GET
-if ($user_role == 'super_admin' && isset($_GET['branch_id']) && $_GET['branch_id'] > 0) {
-    $branch_id = intval($_GET['branch_id']);
-    $branch_result = mysqli_query($conn, "SELECT place_name FROM places WHERE id = $branch_id");
-    if ($branch_row = mysqli_fetch_assoc($branch_result)) {
-        $branch_name = $branch_row['place_name'];
-    }
-}
 
 // Database connection using PDO
 try {
@@ -235,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
     
     // Send message (Super Admin only)
     if ($_POST['action'] == 'send_message' && $user_role == 'super_admin') {
-        $to_branch_id = intval($_POST['branch_id']);
+        $to_branch_id = $branch_id; // Single-branch system: messages always go to the one branch.
         $message = trim($_POST['message']);
         
         if (empty($message)) {
@@ -288,13 +279,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
         exit;
     }
     
-    // Clear all data for this branch
+    // Clear all data for this branch (single-branch system: always this branch)
     if ($_POST['action'] == 'clear_all') {
-        if ($user_role == 'super_admin' && isset($_POST['branch_id'])) {
-            $clear_branch = intval($_POST['branch_id']);
-        } else {
-            $clear_branch = $branch_id;
-        }
+        $clear_branch = $branch_id;
         
         $stmt = $db->prepare("UPDATE excel_data SET 
             item_name = '', quantity = '', buying_price = '', total_cost = '', 
@@ -312,9 +299,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
         exit;
     }
     
-    // Get profit stats with cache
+    // Get profit stats with cache (single-branch system: always this branch)
     if ($_POST['action'] == 'get_profit_stats') {
-        $branch = isset($_POST['branch_id']) ? intval($_POST['branch_id']) : $branch_id;
+        $branch = $branch_id;
         $cache_file_local = sys_get_temp_dir() . '/profit_cache_' . $branch . '.txt';
         
         // Check cache first
@@ -392,14 +379,7 @@ $count_stmt = $db->prepare("SELECT COUNT(*) FROM excel_data WHERE branch_id = ? 
 $count_stmt->execute([$branch_id]);
 $filled_rows = $count_stmt->fetchColumn();
 
-// Get all branches for super admin
-$branches = [];
-if ($user_role == 'super_admin') {
-    $branches_result = mysqli_query($conn, "SELECT id, place_name FROM places WHERE status = 'active' ORDER BY place_name");
-    while ($b = mysqli_fetch_assoc($branches_result)) {
-        $branches[] = $b;
-    }
-}
+// Single-branch system: no branch list — the message goes to the one branch.
 
 // Build row map for display
 $row_map = [];
@@ -901,12 +881,7 @@ foreach ($data as $d) {
             <textarea id="newMessage" style="width: 100%; padding: 8px; margin-top: 5px; border: 1px solid #17a2b8; border-radius: 4px;" rows="2" placeholder="መልእክት ይጻፉ..."></textarea>
         </div>
         <div style="display: flex; gap: 5px; margin-top: 5px;">
-            <select id="messageBranch" class="branch-selector" style="background: white; color: black; width: auto;">
-                <option value="0">ሁሉም ቅርንጫፎች</option>
-                <?php foreach ($branches as $b): ?>
-                <option value="<?php echo $b['id']; ?>"><?php echo htmlspecialchars($b['place_name']); ?></option>
-                <?php endforeach; ?>
-            </select>
+            <input type="hidden" id="messageBranch" value="<?php echo $branch_id; ?>">
             <button class="btn-seen" onclick="sendMessage()" style="background: #17a2b8;">
                 <i class="fas fa-paper-plane"></i> ላክ
             </button>
@@ -917,20 +892,9 @@ foreach ($data as $d) {
     <div class="toolbar">
         <button class="btn btn-success" onclick="saveWorkbook()"><i class="fas fa-save"></i> አስቀምጥ</button>
         <button class="btn" onclick="calculateCurrentPageOnly()"><i class="fas fa-calculator"></i> Calculate</button>
-        <a href="?export=excel<?php echo ($user_role === 'super_admin' ? '&branch_id=' . $branch_id : ''); ?>" class="btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><i class="fas fa-file-excel"></i> Excel (.xlsx)</a>
+        <a href="?export=excel" class="btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><i class="fas fa-file-excel"></i> Excel (.xlsx)</a>
         <button class="btn" onclick="window.print()"><i class="fas fa-print"></i> አትም</button>
         <button class="btn btn-danger" onclick="clearAllData()"><i class="fas fa-trash"></i> Clear</button>
-        
-        <?php if ($user_role == 'super_admin' && !empty($branches)): ?>
-        <select class="branch-selector" onchange="changeBranch(this.value)">
-            <option value="">ምረጥ</option>
-            <?php foreach ($branches as $b): ?>
-            <option value="<?php echo $b['id']; ?>" <?php echo ($branch_id == $b['id']) ? 'selected' : ''; ?>>
-                <?php echo htmlspecialchars($b['place_name']); ?>
-            </option>
-            <?php endforeach; ?>
-        </select>
-        <?php endif; ?>
     </div>
     
     <div class="formula-bar">
@@ -1227,14 +1191,7 @@ foreach ($data as $d) {
         
         function goToPage(page) {
             let url = 'excel_all_in_one.php?page=' + page;
-            <?php if ($user_role == 'super_admin' && isset($_GET['branch_id'])): ?>
-            url += '&branch_id=<?php echo intval($_GET['branch_id']); ?>';
-            <?php endif; ?>
             window.location.href = url;
-        }
-        
-        function changeBranch(branchId) {
-            if (branchId) window.location.href = 'excel_all_in_one.php?branch_id=' + branchId + '&page=1';
         }
         
         function showToast(message) {

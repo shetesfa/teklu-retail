@@ -94,46 +94,16 @@ function setBranchSession($branch_id, $branch_name) {
 }
 
 function getCurrentBranchId($conn, $user_id, $user_role) {
-    // SUPER ADMIN
-    if ($user_role == 'super_admin') {
-        if (isset($_GET['branch_id']) && $_GET['branch_id'] > 0) {
-            $branch_id = intval($_GET['branch_id']);
-            $name = getCurrentBranchName($conn, $branch_id);
-            setBranchSession($branch_id, $name);
-            return $branch_id;
-        }
-        foreach (['branch_id','selected_branch_id','current_branch_id'] as $key) {
-            if (!empty($_SESSION[$key]) && $_SESSION[$key] > 0) return intval($_SESSION[$key]);
-        }
-        return 0;
-    }
-
-    // REGULAR USERS - check session first (avoids DB hit on every page)
-    foreach (['branch_id','selected_branch_id','current_branch_id'] as $key) {
-        if (!empty($_SESSION[$key]) && $_SESSION[$key] > 0) return intval($_SESSION[$key]);
-    }
-
-    // Only hit DB if session has nothing
-    if ($user_id) {
-        $stmt = mysqli_prepare($conn, "SELECT branch_id FROM users WHERE id = ?");
-        if ($stmt) {
-            mysqli_stmt_bind_param($stmt, "i", $user_id);
-            mysqli_stmt_execute($stmt);
-            $result = mysqli_stmt_get_result($stmt);
-            if ($row = mysqli_fetch_assoc($result)) {
-                if ($row['branch_id'] > 0) {
-                    $_SESSION['branch_id'] = $row['branch_id'];
-                    return $row['branch_id'];
-                }
-            }
-        }
-    }
-
-    // Last resort - first active branch
-    $result = mysqli_query($conn, "SELECT id FROM places WHERE status = 'active' LIMIT 1");
+    // SINGLE-BRANCH SYSTEM: there is only one branch. Always return the
+    // first active place (lowest id) — no branch can be selected or switched
+    // via URL, session, or the user's own branch_id.
+    $result = mysqli_query($conn, "SELECT id FROM places WHERE status = 'active' ORDER BY id ASC LIMIT 1");
     if ($result && mysqli_num_rows($result) > 0) {
         $row = mysqli_fetch_assoc($result);
-        return $row['id'];
+        $branch_id = (int)$row['id'];
+        $name = getCurrentBranchName($conn, $branch_id);
+        setBranchSession($branch_id, $name);
+        return $branch_id;
     }
     return 1;
 }
@@ -192,24 +162,8 @@ function getAllBranches($conn) {
 }
 
 function displayBranchSelector($conn, $current_branch_id) {
-    $branches = getAllBranches($conn);
-    ?>
-    <div class="branch-selector" style="margin:10px 0;padding:10px;background:rgba(255,255,255,0.1);border-radius:8px;">
-        <form method="GET" action="" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <i class="fas fa-store"></i>
-            <span style="color:white;">ቅርንጫፍ ምረጥ:</span>
-            <select name="branch_id" onchange="this.form.submit()" style="padding:8px;border-radius:5px;border:1px solid #ddd;background:white;color:#333;min-width:200px;">
-                <option value="">-- ቅርንጫፍ ምረጥ --</option>
-                <?php foreach ($branches as $branch): ?>
-                    <option value="<?php echo $branch['id']; ?>" <?php echo ($current_branch_id == $branch['id']) ? 'selected' : ''; ?>>
-                        <?php echo htmlspecialchars($branch['place_name']); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-            <noscript><button type="submit">Go</button></noscript>
-        </form>
-    </div>
-    <?php
+    // SINGLE-BRANCH SYSTEM: no branch selector — there is only one branch.
+    return;
 }
 
 // ============================================================
@@ -263,23 +217,12 @@ function userHasBranchAccess($conn, $user_id, $branch_id) {
  * super administrators may choose an active branch.
  */
 function resolveWriteBranchId($conn, $requested_branch_id = 0) {
+    // SINGLE-BRANCH SYSTEM: ignore any requested branch — writes always go
+    // to the one branch.
     if (empty($_SESSION['user_id'])) {
         return 0;
     }
-
-    $user_id = (int) $_SESSION['user_id'];
-    $role = $_SESSION['role'] ?? '';
-    $requested_branch_id = (int) $requested_branch_id;
-
-    if ($role !== 'super_admin') {
-        return (int) getCurrentBranchId($conn, $user_id, $role);
-    }
-
-    $branch_id = $requested_branch_id > 0
-        ? $requested_branch_id
-        : (int) getCurrentBranchId($conn, $user_id, $role);
-
-    return userHasBranchAccess($conn, $user_id, $branch_id) ? $branch_id : 0;
+    return (int) getCurrentBranchId($conn, (int) $_SESSION['user_id'], $_SESSION['role'] ?? '');
 }
 
 function getCsrfToken() {

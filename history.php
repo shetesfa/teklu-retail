@@ -747,23 +747,6 @@ if ($is_ajax) {
             <div class="branch-info-badge">
                 <i class="fas fa-store"></i> <?php echo htmlspecialchars($branch_name); ?>
             </div>
-            <form method="GET" action="">
-                <select name="branch_id" onchange="this.form.submit()">
-                    <option value="">-- ቅርንጫፍ ይምረጡ --</option>
-                    <?php
-                    $all_branches = getAllBranches($conn);
-                    foreach ($all_branches as $b):
-                    ?>
-                    <option value="<?php echo $b['id']; ?>" <?php echo ($branch_id == $b['id']) ? 'selected' : ''; ?>>
-                        <?php echo htmlspecialchars($b['place_name']); ?>
-                    </option>
-                    <?php endforeach; ?>
-                </select>
-                <input type="hidden" name="date_range" value="<?php echo $date_range; ?>">
-            </form>
-            <div>
-                <i class="fas fa-info-circle"></i> ሱፐር አድሚን: ቅርንጫፍ ይምረጡ
-            </div>
         </div>
         <?php endif; ?>
 
@@ -1437,7 +1420,7 @@ if ($is_ajax) {
     }
 
     function resetFilters() {
-        window.location.href = 'history.php?branch_id=' + branchId;
+        window.location.href = 'history.php';
     }
 
     function updateEthiopianTime() {

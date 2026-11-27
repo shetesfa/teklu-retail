@@ -21,7 +21,7 @@ $user_role = $_SESSION['role'] ?? 'admin';
 // Branch management
 $current_branch_id = getCurrentBranchId($conn, $user_id, $user_role);
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
-$all_branches = ($user_role === 'super_admin') ? getAllBranches($conn) : [];
+// Single-branch system: no branch list — everyone uses the one branch.
 
 // Ethiopian Calendar & Time Helper
 $today_eth = getEthiopianDate();
@@ -1071,20 +1071,6 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             </div>
 
             <form method="GET" action="" id="filterForm">
-                <?php if ($user_role === 'super_admin' && !empty($all_branches)): ?>
-                <div style="margin-bottom: 10px;">
-                    <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;"><i class="fas fa-store"></i> ቅርንጫፍ ምረጥ:</label>
-                    <select name="branch_id" class="form-control" onchange="this.form.submit()">
-                        <option value="0">-- ሁሉም ቅርንጫፎች --</option>
-                        <?php foreach ($all_branches as $b): ?>
-                            <option value="<?php echo $b['id']; ?>" <?php echo ($current_branch_id == $b['id']) ? 'selected' : ''; ?>>
-                                🏪 <?php echo htmlspecialchars($b['place_name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <?php endif; ?>
-
                 <div class="filter-grid">
                     <!-- Date Range -->
                     <div class="form-group">
