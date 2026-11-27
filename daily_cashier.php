@@ -6,6 +6,12 @@ require_once 'config.php';
 if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
     header('Location: index.php'); exit();
 }
+// ─── ROLE GATE: sellers cannot open the cashier page at all ───
+// (matches export_withdrawals_excel.php; boss may view the history only,
+// it may not record withdrawals — see the POST gate below)
+if (!in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'manager', 'cashier', 'boss'])) {
+    header('Location: index.php'); exit();
+}
 set_time_limit(120); // prevent 504 timeout
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -131,20 +137,42 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_withdrawal'])) {
         http_response_code(403);
         exit('Invalid request.');
     }
+    // Only cashier-side roles may RECORD a withdrawal (boss may view only).
+    if (!in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'manager', 'cashier'])) {
+        $_SESSION['error_message'] = "Error: You are not allowed to record withdrawals.";
+        header("Location: daily_cashier.php");
+        exit();
+    }
     $user_id         = intval($_POST['user_id']);
     $amount          = floatval($_POST['amount']);
     $reason          = trim($_POST['reason']);
     $payment_type    = trim($_POST['payment_type']);
     $withdrawal_type = trim($_POST['withdrawal_type']);
 
+    // Validate the two free-text fields against the form's own options.
+    $allowed_payment_types = ['cash', 'telebirr', 'cbe', 'abyssinia', 'oromia', 'telebirr_cash', 'cbe_cash', 'abyssinia_cash', 'oromia_cash', 'telebirr_abyssinia', 'telebirr_cbe', 'telebirr_oromia'];
+    $allowed_withdrawal_types = ['ጊዜያዊ', 'ቋሚ'];
+    if (!in_array($payment_type, $allowed_payment_types, true) || !in_array($withdrawal_type, $allowed_withdrawal_types, true)) {
+        $_SESSION['error_message'] = "Error: Invalid payment or withdrawal type.";
+        header("Location: daily_cashier.php");
+        exit();
+    }
+
     if ($amount > 0 && $user_id > 0) {
-        $user_query = mysqli_prepare($conn, "SELECT username FROM users WHERE id = ?");
+        $user_query = mysqli_prepare($conn, "SELECT username, branch_id, is_active FROM users WHERE id = ?");
         mysqli_stmt_bind_param($user_query, 'i', $user_id);
         mysqli_stmt_execute($user_query);
         $user_res  = mysqli_stmt_get_result($user_query);
         $user_data = mysqli_fetch_assoc($user_res);
+        // The withdrawal target must be an active user of THIS branch.
+        if (!$user_data || (int)($user_data['is_active'] ?? 0) !== 1 || (int)($user_data['branch_id'] ?? 0) !== (int)$current_branch_id) {
+            mysqli_stmt_close($user_query);
+            $_SESSION['error_message'] = "Error: User not found in this branch.";
+            header("Location: daily_cashier.php");
+            exit();
+        }
+        $username = $user_data['username'];
         mysqli_stmt_close($user_query);
-        $username = $user_data['username'] ?? 'Unknown';
 
         $now          = date('Y-m-d H:i:s');
         $today_date   = date('Y-m-d');
