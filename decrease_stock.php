@@ -45,7 +45,7 @@ try {
     // Lock the row(s) for this item+branch while we check and update, so
     // a second simultaneous sale can't read the same "before" number.
     $stmt = mysqli_prepare($conn,
-        "SELECT id, current_stock FROM seller_inventory
+        "SELECT id, current_stock, unit FROM seller_inventory
          WHERE item_name = ? AND branch_id = ?
          ORDER BY current_stock DESC LIMIT 1 FOR UPDATE");
     mysqli_stmt_bind_param($stmt, "si", $item_name, $branch_id);
@@ -78,15 +78,17 @@ try {
         throw new Exception('Stock update did not apply. Please retry.');
     }
 
-    $ethiopian_date = date('Y-m-d');
     $neg_quantity = -$quantity;
     $notes = 'Sale transaction';
     $source = 'sale';
+    // The item's real unit (not a hardcoded 'pcs') and a full datetime
+    // (not date-only) for date_added.
+    $item_unit = trim($row['unit'] ?? '') !== '' ? $row['unit'] : 'pcs';
     $log = mysqli_prepare($conn,
         "INSERT INTO stock_logs (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes, branch_id)
-         VALUES (?, ?, ?, ?, 'pcs', ?, ?, ?, ?, ?)");
+         VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)");
     mysqli_stmt_bind_param($log, "issdssssi",
-        $seller_id, $seller_name, $item_name, $neg_quantity, $source, $seller_name, $ethiopian_date, $notes, $branch_id);
+        $seller_id, $seller_name, $item_name, $neg_quantity, $item_unit, $source, $seller_name, $notes, $branch_id);
     mysqli_stmt_execute($log);
     mysqli_stmt_close($log);
 

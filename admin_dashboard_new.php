@@ -183,7 +183,7 @@ if ($daily_result) {
 
 // ========== 3. TOP SELLING PRODUCTS ==========
 $top_products_query = "SELECT 
-    ti.product_name,
+    COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
     COUNT(DISTINCT t.id) as times_sold,
     COALESCE(SUM(ti.quantity), 0) as total_quantity,
     COALESCE(SUM(ti.subtotal), 0) as total_revenue,
@@ -191,9 +191,10 @@ $top_products_query = "SELECT
     GROUP_CONCAT(DISTINCT ti.unit_price ORDER BY ti.unit_price SEPARATOR ', ') as all_prices
     FROM transactions t
     JOIN transaction_items ti ON t.id = ti.transaction_id
+    LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
     WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
     AND t.branch_id = $current_branch_id
-    GROUP BY ti.product_name
+    GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
     ORDER BY total_revenue DESC
     LIMIT 10";
 $top_products_result = mysqli_query($conn, $top_products_query);
@@ -214,7 +215,7 @@ $seller_performance_result = mysqli_query($conn, $seller_performance_query);
 
 // ========== 5. PRODUCT PERFORMANCE ==========
 $product_performance_query = "SELECT 
-    ti.product_name,
+    COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
     MAX(si.unit) as unit,
     MAX(si.price) as base_price,
     COALESCE(SUM(ti.quantity), 0) as total_sold_quantity,
@@ -227,8 +228,9 @@ $product_performance_query = "SELECT
     INNER JOIN transactions t ON ti.transaction_id = t.id 
         AND DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
         AND t.branch_id = $current_branch_id
-    LEFT JOIN seller_inventory si ON si.item_name = ti.product_name AND si.branch_id = $current_branch_id
-    GROUP BY ti.product_name
+    LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
+    LEFT JOIN seller_inventory si ON si.item_name = COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AND si.branch_id = $current_branch_id
+    GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
     HAVING total_sold_quantity > 0
     ORDER BY total_revenue DESC";
 
@@ -236,7 +238,7 @@ $product_performance_result = mysqli_query($conn, $product_performance_query);
 
 if (!$product_performance_result) {
     $product_performance_query = "SELECT 
-        ti.product_name,
+        COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
         '' as unit,
         NULL as base_price,
         COALESCE(SUM(ti.quantity), 0) as total_sold_quantity,
@@ -249,7 +251,8 @@ if (!$product_performance_result) {
         INNER JOIN transactions t ON ti.transaction_id = t.id 
             AND DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
             AND t.branch_id = $current_branch_id
-        GROUP BY ti.product_name
+        LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
+        GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
         HAVING total_sold_quantity > 0
         ORDER BY total_revenue DESC";
     

@@ -174,10 +174,11 @@ foreach ($events as $event) {
                             }
 
                             // 3. Log audit event
-                            $audit = mysqli_prepare($conn, "INSERT INTO audit_logs (event_type, user_id, user_name, device_uuid, branch_id, entity, entity_uuid, action, old_value, new_value, reason) VALUES ('SALE_CANCELLED', ?, ?, ?, ?, 'transactions', ?, 'DELETE_CANCELLED_SALE', ?, 'CANCELLED', ?)");
+                            $audit = mysqli_prepare($conn, "INSERT INTO audit_logs (event_type, user_id, user_name, device_uuid, branch_id, entity, entity_uuid, action, old_value, new_value, reason, ip_address, created_at) VALUES ('SALE_CANCELLED', ?, ?, ?, ?, 'transactions', ?, 'DELETE_CANCELLED_SALE', ?, 'CANCELLED', ?, ?, NOW())");
                             if ($audit) {
                                 $old_val = "Transaction #" . $tx_id . " Total: " . $existing_tx_to_void['total_amount'];
-                                mysqli_stmt_bind_param($audit, 'ississs', $s_id, $c_seller, $device_uuid, $tx_branch, $sale_uuid, $old_val, $cancel_reason);
+                                $audit_ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+                                mysqli_stmt_bind_param($audit, 'ississss', $s_id, $c_seller, $device_uuid, $tx_branch, $sale_uuid, $old_val, $cancel_reason, $audit_ip);
                                 mysqli_stmt_execute($audit);
                                 mysqli_stmt_close($audit);
                             }
@@ -236,21 +237,46 @@ foreach ($events as $event) {
 
         mysqli_begin_transaction($conn);
         try {
+            // Read the current level first (locked): the log must record the
+            // CHANGE (delta), not the absolute level, and the unit must be the
+            // item's real unit, not a hardcoded 'pcs'.
+            $cur_stmt = mysqli_prepare($conn, "SELECT current_stock, unit FROM seller_inventory WHERE id = ? AND branch_id = ? FOR UPDATE");
+            mysqli_stmt_bind_param($cur_stmt, 'ii', $inv_id, $b_id);
+            mysqli_stmt_execute($cur_stmt);
+            $cur_res = mysqli_stmt_get_result($cur_stmt);
+            $cur_row = mysqli_fetch_assoc($cur_res);
+            mysqli_stmt_close($cur_stmt);
+            if (!$cur_row) {
+                throw new Exception('Inventory row not found for stock adjustment.');
+            }
+            $old_qty = floatval($cur_row['current_stock']);
+            $delta_qty = round($new_qty - $old_qty, 2);
+            $item_unit = trim($cur_row['unit'] ?? '') !== '' ? $cur_row['unit'] : 'pcs';
+
             $upd_stk = mysqli_prepare($conn, "UPDATE seller_inventory SET current_stock = ?, last_updated = NOW() WHERE id = ? AND branch_id = ?");
             mysqli_stmt_bind_param($upd_stk, 'dii', $new_qty, $inv_id, $b_id);
-            mysqli_stmt_execute($upd_stk);
+            if (!mysqli_stmt_execute($upd_stk) || mysqli_stmt_affected_rows($upd_stk) < 1) {
+                mysqli_stmt_close($upd_stk);
+                throw new Exception('Failed to apply the stock adjustment.');
+            }
             mysqli_stmt_close($upd_stk);
 
-            $ins_log = mysqli_prepare($conn, "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes) VALUES (?, ?, ?, ?, ?, 'pcs', 'STOCK_ADJUST_OFFLINE_SYNC', ?, NOW(), ?)");
+            $ins_log = mysqli_prepare($conn, "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes) VALUES (?, ?, ?, ?, ?, ?, 'STOCK_ADJUST_OFFLINE_SYNC', ?, NOW(), ?)");
             $item_name_str = trim($event['item_name'] ?? 'Item');
-            mysqli_stmt_bind_param($ins_log, 'iissdss', $s_id, $b_id, $s_name, $item_name_str, $new_qty, $s_name, $reason);
-            mysqli_stmt_execute($ins_log);
+            mysqli_stmt_bind_param($ins_log, 'iissdsss', $s_id, $b_id, $s_name, $item_name_str, $delta_qty, $item_unit, $s_name, $reason);
+            if (!mysqli_stmt_execute($ins_log)) {
+                mysqli_stmt_close($ins_log);
+                throw new Exception('Failed to log the stock adjustment.');
+            }
             mysqli_stmt_close($ins_log);
 
             $sync_log = mysqli_prepare($conn, "INSERT INTO sync_events (event_uuid, sale_uuid, device_uuid, event_type, payload, status) VALUES (?, ?, ?, 'STOCK_ADJUST', ?, 'SYNCED') ON DUPLICATE KEY UPDATE status='SYNCED'");
             $payload_json = json_encode($event);
             mysqli_stmt_bind_param($sync_log, 'ssss', $event_uuid, $event_uuid, $device_uuid, $payload_json);
-            mysqli_stmt_execute($sync_log);
+            if (!mysqli_stmt_execute($sync_log)) {
+                mysqli_stmt_close($sync_log);
+                throw new Exception('Failed to record the stock adjustment sync event.');
+            }
             mysqli_stmt_close($sync_log);
 
             mysqli_commit($conn);
@@ -501,9 +527,15 @@ foreach ($events as $event) {
             $payment_method, $seller_id, $seller_name, $branch_id, 
             $now_server, $created_local, $now_server
         );
-        mysqli_stmt_execute($ins_tx);
+        if (!mysqli_stmt_execute($ins_tx)) {
+            mysqli_stmt_close($ins_tx);
+            throw new Exception('Failed to record the sale transaction.');
+        }
         $transaction_id = mysqli_insert_id($conn);
         mysqli_stmt_close($ins_tx);
+        if ($transaction_id <= 0) {
+            throw new Exception('Failed to record the sale transaction.');
+        }
 
         foreach ($validated_items as $vItem) {
             // Insert item with wholesale & profit details
@@ -513,14 +545,20 @@ foreach ($events as $event) {
                 $vItem['quantity'], $vItem['price'], $vItem['subtotal'], $branch_id,
                 $vItem['buy_price'], $vItem['sale_type'], $vItem['carton_quantity'], $vItem['pieces_count'], $vItem['item_profit']
             );
-            mysqli_stmt_execute($ins_item);
+            if (!mysqli_stmt_execute($ins_item)) {
+                mysqli_stmt_close($ins_item);
+                throw new Exception('Failed to record a sale item.');
+            }
             mysqli_stmt_close($ins_item);
 
             // Deduct stock in seller_inventory by pieces_count
             if ($vItem['stock_row_id'] > 0) {
                 $upd_stock = mysqli_prepare($conn, "UPDATE seller_inventory SET current_stock = current_stock - ?, last_updated = NOW() WHERE id = ?");
                 mysqli_stmt_bind_param($upd_stock, 'di', $vItem['pieces_count'], $vItem['stock_row_id']);
-                mysqli_stmt_execute($upd_stock);
+                if (!mysqli_stmt_execute($upd_stock) || mysqli_stmt_affected_rows($upd_stock) < 1) {
+                    mysqli_stmt_close($upd_stock);
+                    throw new Exception('Failed to deduct stock for a sale item.');
+                }
                 mysqli_stmt_close($upd_stock);
             }
 
@@ -531,7 +569,10 @@ foreach ($events as $event) {
             $carton_q = $vItem['carton_quantity'];
             $ppc = ($vItem['sale_type'] === 'carton' && $carton_q > 0) ? ($vItem['pieces_count'] / $carton_q) : 1.0;
             mysqli_stmt_bind_param($ins_log, 'iissdssddd', $seller_id, $branch_id, $seller_name, $vItem['name'], $neg_qty, $seller_name, $notes, $carton_q, $ppc, $vItem['item_cost']);
-            mysqli_stmt_execute($ins_log);
+            if (!mysqli_stmt_execute($ins_log)) {
+                mysqli_stmt_close($ins_log);
+                throw new Exception('Failed to log the stock movement for a sale item.');
+            }
             mysqli_stmt_close($ins_log);
         }
 
@@ -539,7 +580,10 @@ foreach ($events as $event) {
         $sync_log = mysqli_prepare($conn, "INSERT INTO sync_events (event_uuid, sale_uuid, device_uuid, event_type, payload, status) VALUES (?, ?, ?, 'SALE', ?, 'SYNCED') ON DUPLICATE KEY UPDATE status='SYNCED'");
         $payload_json = json_encode($event);
         mysqli_stmt_bind_param($sync_log, 'ssss', $event_uuid, $sale_uuid, $device_uuid, $payload_json);
-        mysqli_stmt_execute($sync_log);
+        if (!mysqli_stmt_execute($sync_log)) {
+            mysqli_stmt_close($sync_log);
+            throw new Exception('Failed to record the sale sync event.');
+        }
         mysqli_stmt_close($sync_log);
 
         // Audit log for SALE_SYNCED

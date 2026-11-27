@@ -123,8 +123,12 @@ try {
         $title = "Transaction #{$id} — {$tx['seller_name']} — " . number_format($tx['total_amount'], 2);
         foreach ($items as $item) {
             $branch_id = $item['branch_id'] ?: $tx['branch_id'];
-            // Deleting a sale RESTORES stock (+quantity).
-            $changes[] = previewStockChange($conn, $item['product_name'], $branch_id, +$item['quantity']);
+            // Deleting a sale RESTORES stock in PIECES (pieces_count for carton
+            // sales; quantity for old rows where pieces_count is 0).
+            $restore_qty = (floatval($item['pieces_count'] ?? 0) > 0)
+                ? floatval($item['pieces_count'])
+                : floatval($item['quantity']);
+            $changes[] = previewStockChange($conn, $item['product_name'], $branch_id, +$restore_qty);
         }
 
     } elseif ($type === 'stock_log') {
@@ -137,10 +141,31 @@ try {
 
         $title = "Stock Log #{$id} — {$log['item_name']} — {$log['quantity']} {$log['unit']}";
         // Deleting a stock-in log REMOVES that stock (-quantity).
-        $changes[] = previewStockChange(
-            $conn, $log['item_name'], $log['branch_id'], -$log['quantity'],
-            'Tip: check Transactions for later sales of this item, or delete those first.'
-        );
+        // GUARD: a return lives in BOTH stock_logs and product_returns for one
+        // stock movement — if the sibling Product Returns record still exists,
+        // this delete changes NO stock (the reversal happens once, when the
+        // sibling is deleted).
+        $sibling_exists = false;
+        if ($log['source'] === 'return') {
+            $sib = mysqli_prepare($conn, "SELECT id FROM product_returns WHERE product_name = ? AND branch_id = ? AND quantity = ? AND DATE(gregorian_date) = DATE(?) LIMIT 1");
+            if ($sib) {
+                $abs_qty = abs(floatval($log['quantity']));
+                mysqli_stmt_bind_param($sib, 'sids', $log['item_name'], $log['branch_id'], $abs_qty, $log['date_added']);
+                mysqli_stmt_execute($sib);
+                $sibling_exists = (bool)mysqli_fetch_assoc(mysqli_stmt_get_result($sib));
+                mysqli_stmt_close($sib);
+            }
+        }
+        if ($sibling_exists) {
+            $change = previewStockChange($conn, $log['item_name'], $log['branch_id'], 0);
+            $change['reason'] = 'No stock change: the matching Product Returns record still exists — stock is reversed exactly once when that record is deleted.';
+            $changes[] = $change;
+        } else {
+            $changes[] = previewStockChange(
+                $conn, $log['item_name'], $log['branch_id'], -$log['quantity'],
+                'Tip: check Transactions for later sales of this item, or delete those first.'
+            );
+        }
 
     } elseif ($type === 'product_return') {
         $stmt = mysqli_prepare($conn, "SELECT * FROM product_returns WHERE id = ?");
@@ -151,11 +176,29 @@ try {
         if (!$ret) throw new Exception("Product return #{$id} not found.");
 
         $title = "Product Return #{$id} — {$ret['product_name']} — {$ret['quantity']} {$ret['unit']}";
-        // Deleting a return undoes it -> stock goes back down (-quantity).
-        $changes[] = previewStockChange(
-            $conn, $ret['product_name'], $ret['branch_id'], -$ret['quantity'],
-            'Tip: check Transactions/Stock Logs for later activity on this item.'
-        );
+        // Deleting a return undoes it -> the stock the return removed goes back
+        // UP (+quantity), same as delete_record.php. GUARD: if the sibling
+        // Stock Logs record (source=return) still exists, this delete changes
+        // NO stock — the reversal happens once, when the sibling is deleted.
+        $sibling_exists = false;
+        $sib = mysqli_prepare($conn, "SELECT id FROM stock_logs WHERE item_name = ? AND branch_id = ? AND quantity = ? AND source = 'return' AND DATE(date_added) = DATE(?) LIMIT 1");
+        if ($sib) {
+            $neg_qty = -abs(floatval($ret['quantity']));
+            mysqli_stmt_bind_param($sib, 'sids', $ret['product_name'], $ret['branch_id'], $neg_qty, $ret['gregorian_date']);
+            mysqli_stmt_execute($sib);
+            $sibling_exists = (bool)mysqli_fetch_assoc(mysqli_stmt_get_result($sib));
+            mysqli_stmt_close($sib);
+        }
+        if ($sibling_exists) {
+            $change = previewStockChange($conn, $ret['product_name'], $ret['branch_id'], 0);
+            $change['reason'] = 'No stock change: the matching Stock Logs record (source=return) still exists — stock is reversed exactly once when that record is deleted.';
+            $changes[] = $change;
+        } else {
+            $changes[] = previewStockChange(
+                $conn, $ret['product_name'], $ret['branch_id'], +$ret['quantity'],
+                'Tip: check Transactions/Stock Logs for later activity on this item.'
+            );
+        }
 
     } elseif ($type === 'withdrawal') {
         $stmt = mysqli_prepare($conn, "SELECT * FROM daily_withdrawals WHERE id = ?");

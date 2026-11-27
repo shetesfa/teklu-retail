@@ -122,6 +122,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
             if (mysqli_num_rows($check_result) > 0) {
                 $_SESSION['error'] = "Product already exists in this branch!";
             } else {
+                // Products + inventory must be written together: if the
+                // inventory insert fails, the product must not stay alone
+                // with different prices.
+                mysqli_begin_transaction($conn);
                 $insert_product = mysqli_prepare($conn, "INSERT INTO products (name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit, created_at, last_edited_by, is_active, branch_id) VALUES (?, ?, ?, ?, ?, ?, NOW(), ?, 1, ?)");
                 mysqli_stmt_bind_param($insert_product, 'sddddssi', $new_product_name, $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $new_unit, $current_user, $branch_id);
                 if (mysqli_stmt_execute($insert_product)) {
@@ -130,8 +134,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
                     $package_type = ($new_pieces_per_carton > 1) ? 'carton' : 'pcs';
                     $insert_inventory = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, item_name, current_stock, unit, price, buy_money, wholesale_price, pieces_per_carton, package_type, branch_id) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)");
                     mysqli_stmt_bind_param($insert_inventory, 'issddddsi', $shared_seller_id, $new_product_name, $new_unit, $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $package_type, $branch_id);
-                    mysqli_stmt_execute($insert_inventory);
+                    if (!mysqli_stmt_execute($insert_inventory)) {
+                        mysqli_stmt_close($insert_inventory);
+                        throw new Exception("Failed to insert inventory.");
+                    }
                     mysqli_stmt_close($insert_inventory);
+                    mysqli_commit($conn);
                     $_SESSION['success'] = "New product added successfully!";
                 } else {
                     mysqli_stmt_close($insert_product);
@@ -143,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
         header("Location: " . $_SERVER['PHP_SELF'] . "?branch_id=" . $branch_id);
         exit();
     } catch (Exception $e) {
+        mysqli_rollback($conn);
         error_log("Error adding product: " . $e->getMessage());
         $_SESSION['error'] = "Error adding product. Please try again.";
         header("Location: " . $_SERVER['PHP_SELF'] . "?branch_id=" . $branch_id);
@@ -176,6 +185,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
             if (!$old_data) {
                 $_SESSION['error'] = "Product not found!";
             } else {
+                // Product + inventory + history must be written together: if
+                // the inventory update fails, the product price must not
+                // change alone.
+                mysqli_begin_transaction($conn);
                 $update_query = mysqli_prepare($conn, "UPDATE products 
                     SET name = ?, unit_price = ?, buy_price = ?, wholesale_price = ?, pieces_per_carton = ?, last_edited_by = ?, last_edited_at = NOW() 
                     WHERE id = ? AND branch_id = ?");
@@ -187,14 +200,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
                         SET item_name = ?, price = ?, buy_money = ?, wholesale_price = ?, pieces_per_carton = ?, package_type = ?, last_updated = NOW() 
                         WHERE item_name = ? AND branch_id = ?");
                     mysqli_stmt_bind_param($update_inventory, 'sddddssi', $new_name, $new_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $package_type, $old_data['name'], $branch_id);
-                    mysqli_stmt_execute($update_inventory);
+                    if (!mysqli_stmt_execute($update_inventory)) {
+                        mysqli_stmt_close($update_inventory);
+                        throw new Exception("Failed to update inventory.");
+                    }
                     mysqli_stmt_close($update_inventory);
 
                     $history_query = mysqli_prepare($conn, "INSERT INTO item_edit_history (product_id, old_name, new_name, old_price, new_price, edited_by, branch_id, edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
                     mysqli_stmt_bind_param($history_query, 'issddsi', $product_id, $old_data['name'], $new_name, $old_data['unit_price'], $new_price, $current_user, $branch_id);
-                    mysqli_stmt_execute($history_query);
+                    if (!mysqli_stmt_execute($history_query)) {
+                        mysqli_stmt_close($history_query);
+                        throw new Exception("Failed to log the edit.");
+                    }
                     mysqli_stmt_close($history_query);
-                    
+
+                    mysqli_commit($conn);
                     $_SESSION['success'] = "Item updated successfully!";
                 } else {
                     mysqli_stmt_close($update_query);
@@ -206,6 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
         header("Location: " . $_SERVER['PHP_SELF'] . "?branch_id=" . $branch_id);
         exit();
     } catch (Exception $e) {
+        mysqli_rollback($conn);
         error_log("Error editing product: " . $e->getMessage());
         $_SESSION['error'] = "Error updating product. Please try again.";
         header("Location: " . $_SERVER['PHP_SELF'] . "?branch_id=" . $branch_id);

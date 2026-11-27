@@ -37,14 +37,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             mysqli_stmt_close($upd);
             // 2. Log in System Audit Trail (Requirement #28, #39)
 
- $audit = mysqli_prepare($conn, "INSERT INTO audit_logs (event_type, user_id, user_name, device_uuid, branch_id, entity, entity_uuid, action, old_value, new_value, reason) VALUES ('CONFLICT_RESOLVED', ?, ?, ?, ?, 'sync_conflicts', ?, ?, ?, ?, ?)");
+ $audit = mysqli_prepare($conn, "INSERT INTO audit_logs (event_type, user_id, user_name, device_uuid, branch_id, entity, entity_uuid, action, old_value, new_value, reason, ip_address, created_at) VALUES ('CONFLICT_RESOLVED', ?, ?, ?, ?, 'sync_conflicts', ?, ?, ?, ?, ?, ?, NOW())");
             $old_val = "Status: " . $conf['status'];
             $new_val = "Status: " . $new_status;
-            mysqli_stmt_bind_param($audit, 'isissssss', 
-                $user_id, $user_name, $conf['device_uuid'], $conf['branch_id'], 
-                $conf['conflict_uuid'], $action_type, $old_val, $new_val, $notes
+            $audit_ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+            // device_uuid is a string and branch_id is an int: binding them
+            // the other way round stored device_uuid as 0.
+            mysqli_stmt_bind_param($audit, 'ississssss',
+                $user_id, $user_name, $conf['device_uuid'], $conf['branch_id'],
+                $conf['conflict_uuid'], $action_type, $old_val, $new_val, $notes, $audit_ip
             );
-            mysqli_stmt_execute($audit);
+            if (!mysqli_stmt_execute($audit)) {
+                error_log('[CONFLICT_CENTER] audit log insert failed: ' . mysqli_error($conn));
+            }
             mysqli_stmt_close($audit);
             $message = "Conflict #{$conflict_id} resolved with action '{$action_type}'.";
  }

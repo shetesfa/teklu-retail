@@ -13,9 +13,10 @@ if (!isset($_SESSION['user_id'])) { http_response_code(401); echo json_encode(['
 $branch_id = (int)getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['role'] ?? 'seller');
 $alerts = [];
 
-// 1. Low stock alerts
-$res = mysqli_query($conn, "SELECT si.item_name, si.current_stock, si.unit, COALESCE(si.low_stock_alert,5) as threshold 
-    FROM seller_inventory si WHERE si.branch_id=$branch_id AND si.current_stock <= COALESCE(si.low_stock_alert,5) ORDER BY si.current_stock ASC LIMIT 20");
+// 1. Low stock alerts — one row per item (the same item can have several
+// inventory rows; without GROUP BY it alerted twice for zero stock).
+$res = mysqli_query($conn, "SELECT si.item_name, MIN(si.current_stock) as current_stock, MAX(si.unit) as unit, COALESCE(MIN(si.low_stock_alert),5) as threshold
+    FROM seller_inventory si WHERE si.branch_id=$branch_id GROUP BY si.item_name HAVING MIN(si.current_stock) <= COALESCE(MIN(si.low_stock_alert),5) ORDER BY MIN(si.current_stock) ASC LIMIT 20");
 if ($res) {
     while ($r = mysqli_fetch_assoc($res)) {
         $alerts[] = ['type'=>'LOW_STOCK','level'=>$r['current_stock']<=0?'CRITICAL':'WARNING',
@@ -25,8 +26,8 @@ if ($res) {
     }
 }
 
-// 2. Sync conflicts
-$res2 = mysqli_query($conn, "SELECT COUNT(*) as cnt FROM sync_conflicts WHERE status='PENDING'");
+// 2. Sync conflicts — batch.php inserts status 'REQUIRES_REVIEW', not 'PENDING'.
+$res2 = mysqli_query($conn, "SELECT COUNT(*) as cnt FROM sync_conflicts WHERE status IN ('PENDING','REQUIRES_REVIEW')");
 $r2 = mysqli_fetch_assoc($res2);
 if ($r2 && (int)$r2['cnt'] > 0) {
     $alerts[] = ['type'=>'SYNC_CONFLICTS','level'=>'WARNING',

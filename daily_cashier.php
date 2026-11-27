@@ -36,63 +36,20 @@ $current_branch_id = getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['
 $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
 
 // ========== Ethiopian Date Function (for display only) ==========
+// Single source of truth: config.php:getEthiopianDate() (JDN-based). The old
+// local converter used the wrong leap-year rule and was wrong on New-Year
+// edge dates. This wrapper keeps the old return shape.
 function get_ethiopian_date($timestamp = null) {
     if ($timestamp === null) {
         $timestamp = time();
     }
-    
-    $greg_year = (int)date('Y', $timestamp);
-    $greg_month = (int)date('n', $timestamp);
-    $greg_day = (int)date('j', $timestamp);
-    
-    $ethiopian_months = [
-        1 => 'መስከረም', 2 => 'ጥቅምት', 3 => 'ህዳር', 4 => 'ታህሳስ',
-        5 => 'ጥር', 6 => 'የካቲት', 7 => 'መጋቢት', 8 => 'ሚያዝያ',
-        9 => 'ግንቦት', 10 => 'ሰኔ', 11 => 'ሐምሌ', 12 => 'ነሐሴ', 13 => 'ጳጉሜ'
-    ];
-    
-    $is_gregorian_leap = (($greg_year % 4 == 0 && $greg_year % 100 != 0) || ($greg_year % 400 == 0));
-    $new_year_day = ($is_gregorian_leap && $greg_month > 9) ? 12 : 11;
-    
-    if ($greg_month > 9 || ($greg_month == 9 && $greg_day >= $new_year_day)) {
-        $ethiopian_year = $greg_year - 7;
-    } else {
-        $ethiopian_year = $greg_year - 8;
-    }
-    
-    $month_days = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 5];
-    $is_ethiopian_leap = (($ethiopian_year % 4) == 3);
-    if ($is_ethiopian_leap) {
-        $month_days[12] = 6;
-    }
-    
-    $new_year_timestamp = mktime(0, 0, 0, 9, $new_year_day, $greg_year);
-    if ($timestamp < $new_year_timestamp) {
-        $prev_year = $greg_year - 1;
-        $prev_year_leap = (($prev_year % 4 == 0 && $prev_year % 100 != 0) || ($prev_year % 400 == 0));
-        $prev_new_year_day = ($prev_year_leap) ? 12 : 11;
-        $new_year_timestamp = mktime(0, 0, 0, 9, $prev_new_year_day, $prev_year);
-    }
-    
-    $days_since_new_year = floor(($timestamp - $new_year_timestamp) / (60 * 60 * 24));
-    $remaining_days = $days_since_new_year;
-    $ethiopian_month = 1;
-    
-    for ($m = 0; $m < 13; $m++) {
-        if ($remaining_days < $month_days[$m]) {
-            $ethiopian_month = $m + 1;
-            $ethiopian_day = $remaining_days + 1;
-            break;
-        }
-        $remaining_days -= $month_days[$m];
-    }
-    
+    $eth = getEthiopianDate(date('Y-m-d H:i:s', $timestamp));
     return [
-        'date' => $ethiopian_year . '/' . sprintf('%02d', $ethiopian_month) . '(' . $ethiopian_months[$ethiopian_month] . ')/' . sprintf('%02d', $ethiopian_day),
-        'year' => $ethiopian_year,
-        'month' => $ethiopian_month,
-        'month_name' => $ethiopian_months[$ethiopian_month],
-        'day' => $ethiopian_day
+        'date' => $eth['year'] . '/' . sprintf('%02d', $eth['month']) . '(' . $eth['month_name'] . ')/' . sprintf('%02d', $eth['day']),
+        'year' => $eth['year'],
+        'month' => $eth['month'],
+        'month_name' => $eth['month_name'],
+        'day' => $eth['day']
     ];
 }
 

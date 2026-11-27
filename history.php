@@ -43,69 +43,28 @@ if ($user_role == 'super_admin' && ($branch_id <= 0 || $branch_id === null)) {
 /**
  * Ethiopian calendar conversion
  */
+// Single source of truth: config.php:getEthiopianDate() (JDN-based). The old
+// local converter used the wrong leap-year rule and was wrong on New-Year
+// edge dates. This wrapper keeps the old return shape.
 function gregorian_to_ethiopian($gregorian_datetime) {
     try {
         if (strlen($gregorian_datetime) == 10) {
             $gregorian_datetime .= ' 00:00:00';
         }
-
+        $eth = getEthiopianDate($gregorian_datetime);
         $date = new DateTime($gregorian_datetime, new DateTimeZone('Africa/Addis_Ababa'));
-
-        $year   = (int)$date->format('Y');
-        $month  = (int)$date->format('m');
-        $day    = (int)$date->format('d');
-        $hour   = (int)$date->format('H');
+        $hour = (int)$date->format('H');
         $minute = (int)$date->format('i');
         $second = (int)$date->format('s');
-
-        $ethiopian_months = [
-            "መስከረም", "ጥቅምት", "ህዳር", "ታህሳስ", "ጥር", "የካቲት",
-            "መጋቢት", "ሚያዝያ", "ግንቦት", "ሰኔ", "ሐምሌ", "ነሐሴ", "ጳጉሜ"
-        ];
-
-        $is_greg_leap = ($year % 4 == 0 && ($year % 100 != 0 || $year % 400 == 0));
-        $new_year_day = $is_greg_leap ? 12 : 11;
-
-        if ($month < 9 || ($month == 9 && $day < $new_year_day)) {
-            $ethiopian_year = $year - 8;
-        } else {
-            $ethiopian_year = $year - 7;
-        }
-
-        $new_year = new DateTime($year . '-09-' . $new_year_day . ' 00:00:00', new DateTimeZone('Africa/Addis_Ababa'));
-
-        if ($date < $new_year) {
-            $prev_year         = $year - 1;
-            $is_prev_greg_leap = ($prev_year % 4 == 0 && ($prev_year % 100 != 0 || $prev_year % 400 == 0));
-            $prev_new_year_day = $is_prev_greg_leap ? 12 : 11;
-            $new_year          = new DateTime($prev_year . '-09-' . $prev_new_year_day . ' 00:00:00', new DateTimeZone('Africa/Addis_Ababa'));
-        }
-
-        $interval    = $new_year->diff($date);
-        $days_diff   = $interval->days;
-
-        $ethiopian_month = floor($days_diff / 30) + 1;
-        $ethiopian_day   = ($days_diff % 30) + 1;
-
-        if ($ethiopian_month > 13) {
-            $ethiopian_month  = 13;
-            $is_eth_leap      = ($ethiopian_year % 4 == 3);
-            $max_pagume_days  = $is_eth_leap ? 6 : 5;
-            if ($ethiopian_day > $max_pagume_days) {
-                $ethiopian_day = $max_pagume_days;
-            }
-        }
-
         $hour_12 = $hour % 12;
         $hour_12 = $hour_12 == 0 ? 12 : $hour_12;
-        $am_pm   = $hour < 12 ? 'ጥዋት' : 'ከሰዓት';
-
+        $am_pm = $hour < 12 ? 'ጥዋት' : 'ከሰዓት';
         return [
-            'year'       => $ethiopian_year,
-            'month'      => $ethiopian_month,
-            'month_name' => $ethiopian_months[$ethiopian_month - 1] ?? '',
-            'day'        => $ethiopian_day,
-            'full_date'  => sprintf("%d-%02d-%02d", $ethiopian_year, $ethiopian_month, $ethiopian_day),
+            'year'       => $eth['year'],
+            'month'      => $eth['month'],
+            'month_name' => $eth['month_name'],
+            'day'        => $eth['day'],
+            'full_date'  => sprintf("%d-%02d-%02d", $eth['year'], $eth['month'], $eth['day']),
             'hour'       => $hour,
             'minute'     => $minute,
             'second'     => $second,
@@ -130,15 +89,11 @@ function getEthiopianDayBoundaries($eth_date) {
     $eth_month = (int)$parts[1];
     $eth_day   = (int)$parts[2];
 
-    $greg_year       = $eth_year + 7;
-    $is_greg_leap    = ($greg_year % 4 == 0 && ($greg_year % 100 != 0 || $greg_year % 400 == 0));
-    $new_year_day    = $is_greg_leap ? 12 : 11;
-    $days_from_start = ($eth_month - 1) * 30 + ($eth_day - 1);
-
-    $start_greg = new DateTime("$greg_year-09-$new_year_day 00:00:00", new DateTimeZone('Africa/Addis_Ababa'));
-    if ($days_from_start > 0) {
-        $start_greg->modify("+{$days_from_start} days");
-    }
+    // Single source of truth: config.php:ethiopianToGregorianDate() (JDN-based).
+    // The old code computed New Year as Sep 12 in Gregorian leap years — the
+    // wrong rule (it is Sep 12 only when the Ethiopian year just ending is a
+    // leap year), so day boundaries were off by one around New Year.
+    $start_greg = new DateTime(ethiopianToGregorianDate($eth_year, $eth_month, $eth_day) . ' 00:00:00', new DateTimeZone('Africa/Addis_Ababa'));
 
     $end_greg = clone $start_greg;
     $end_greg->modify('+1 day');

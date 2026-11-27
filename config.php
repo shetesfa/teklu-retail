@@ -502,6 +502,13 @@ function ethiopianToGregorianDate($year, $month, $day) {
     $month = (int)$month;
     $day = (int)$day;
     if ($year <= 0 || $month <= 0 || $day <= 0) return date('Y-m-d');
+    if ($month > 13) $month = 13;
+    // Clamp the day to the month's length: months 1-12 have 30 days, Pagume
+    // (13) has 5, or 6 in a leap year (year % 4 == 3). Without this, an
+    // invalid Pagume 6 in a 5-day year silently rolled into the next year
+    // (2018-13-6 gave 2026-09-11, the New Year, instead of 2026-09-10).
+    $max_day = ($month === 13) ? ((($year % 4) === 3) ? 6 : 5) : 30;
+    if ($day > $max_day) $day = $max_day;
     
     // Julian Day Number for Ethiopian Date
     $jdn = (1723856 + 365) + 365 * ($year - 1) + (int)($year / 4) + 30 * ($month - 1) + $day - 1;

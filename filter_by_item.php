@@ -25,11 +25,13 @@ $location_filter = isset($_GET['location'])  ? intval($_GET['location']) : 0;
 $date_from      = isset($_GET['date_from'])  ? $_GET['date_from']       : '';
 $date_to        = isset($_GET['date_to'])    ? $_GET['date_to']         : '';
 
-// Get unique items for dropdown with branch filter
-$items_query = "SELECT DISTINCT ti.product_name FROM transaction_items ti
+// Get unique items for dropdown with branch filter (names resolved through
+// the products table so old '0' names never appear as an option).
+$items_query = "SELECT DISTINCT COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name FROM transaction_items ti
                 JOIN transactions t ON ti.transaction_id = t.id
+                LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
                 WHERE t.branch_id = $current_branch_id
-                ORDER BY ti.product_name";
+                ORDER BY product_name";
 $items_result = mysqli_query($conn, $items_query);
 
 // NOTE: there is no "locations" table in the database — this dropdown is kept
@@ -41,7 +43,9 @@ $locations_result = null;
 $where = "WHERE t.branch_id = $current_branch_id";
 if (!empty($item_name)) {
     $safe_item_name = mysqli_real_escape_string($conn, $item_name);
-    $where .= " AND ti.product_name LIKE '%$safe_item_name%'";
+    // Match the resolved name (through the products table), so a filter
+    // picked from the dropdown also finds old rows stored as '0'.
+    $where .= " AND COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) LIKE '%$safe_item_name%'";
 }
 // NOTE: "location_id" does not exist on the transactions table, so this
 // filter cannot be applied at the database level. $location_filter is kept
@@ -57,7 +61,7 @@ if(!empty($date_to)) {
 
 // Get item sales data
 $sales_query = "SELECT 
-                ti.product_name,
+                COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) as product_name,
                 SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
                 SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
                 SUM(ti.subtotal) as total_amount,
@@ -67,8 +71,9 @@ $sales_query = "SELECT
                 '' as location_name
                 FROM transaction_items ti
                 JOIN transactions t ON ti.transaction_id = t.id
+                LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
                 $where
-                GROUP BY ti.product_name
+                GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
                 ORDER BY total_amount DESC";
 $sales_result = mysqli_query($conn, $sales_query);
 
@@ -81,6 +86,7 @@ $summary_query = "SELECT
                   SUM(COALESCE(ti.item_profit, 0)) as total_profit_amount
                   FROM transaction_items ti
                   JOIN transactions t ON ti.transaction_id = t.id
+                  LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
                   $where";
 $summary_result = mysqli_query($conn, $summary_query);
 $summary = mysqli_fetch_assoc($summary_result);

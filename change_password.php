@@ -28,8 +28,8 @@ if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
         $error = "እባክዎ የአሁኑን የይለፍ ቃል ያስገቡ!";
     } elseif (empty($new_password)) {
         $error = "እባክዎ አዲስ የይለፍ ቃል ያስገቡ!";
-    } elseif (strlen($new_password) < 4) {
-        $error = "አዲስ የይለፍ ቃል ቢያንስ 4 Digits መሆን አለበት!";
+    } elseif (strlen($new_password) < 6) {
+        $error = "አዲስ የይለፍ ቃል ቢያንስ 6 Digits መሆን አለበት!";
     } elseif ($new_password !== $confirm_password) {
         $error = "አዲስ የይለፍ ቃሎች አይዛመዱም!";
  } else {
@@ -60,6 +60,14 @@ if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
                 mysqli_stmt_bind_param($update_stmt, 'si', $new_password_hash, $user_id);
 
                 if (mysqli_stmt_execute($update_stmt)) {
+                    // Password changed: revoke every offline token for this
+                    // user so old sessions/devices cannot keep syncing.
+                    $rev = mysqli_prepare($conn, "UPDATE offline_session_tokens SET is_revoked = 1 WHERE user_id = ?");
+                    if ($rev) {
+                        mysqli_stmt_bind_param($rev, 'i', $user_id);
+                        mysqli_stmt_execute($rev);
+                        mysqli_stmt_close($rev);
+                    }
                     $success = "የይለፍ ቃል በተሳካ ሁኔታ ተቀይሯል!";
                     $_SESSION['password_changed'] = 1;
 

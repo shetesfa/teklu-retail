@@ -132,7 +132,17 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
         if ($action === 'delete') {
             $s = mysqli_prepare($conn, "UPDATE users SET is_active = 0 WHERE id = ?");
             mysqli_stmt_bind_param($s, 'i', $user_id);
-            if (mysqli_stmt_execute($s)) { mysqli_stmt_close($s); header("Location: manage_users.php?msg=deleted"); exit(); }
+            if (mysqli_stmt_execute($s)) {
+                mysqli_stmt_close($s);
+                // Deactivated: revoke every offline token for this user.
+                $rev = mysqli_prepare($conn, "UPDATE offline_session_tokens SET is_revoked = 1 WHERE user_id = ?");
+                if ($rev) {
+                    mysqli_stmt_bind_param($rev, 'i', $user_id);
+                    mysqli_stmt_execute($rev);
+                    mysqli_stmt_close($rev);
+                }
+                header("Location: manage_users.php?msg=deleted"); exit();
+            }
             mysqli_stmt_close($s);
         }
 

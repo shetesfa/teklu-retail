@@ -46,6 +46,10 @@ if (empty($device_uuid)) {
     exit;
 }
 
+// Rate limit login attempts: 10 per username and 30 per IP per 5 minutes.
+api_rate_limit('login:user:' . strtolower($username), 'auth/login', 10, 300);
+api_rate_limit('login:ip:' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 'auth/login', 30, 300);
+
 $u_stmt = mysqli_prepare($conn, 
     "SELECT id, username, full_name, password, role, branch_id, is_active, password_changed 
      FROM users WHERE username = ? AND is_active = 1 LIMIT 1"
@@ -69,6 +73,15 @@ $password_valid = password_verify($password, $user['password']);
 if (!$password_valid) {
     http_response_code(401);
     echo json_encode(['success' => false, 'error' => 'INVALID_CREDENTIALS']);
+    exit;
+}
+
+// Accounts that must change their password (seed/PIN accounts) cannot get
+// an offline token until they change it on the web login — same rule as the
+// web login (index.php redirects them to change_password.php).
+if (empty($user['password_changed'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'PASSWORD_CHANGE_REQUIRED', 'message' => 'Please change your password on the web login first.']);
     exit;
 }
 

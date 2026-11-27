@@ -152,7 +152,7 @@ if ($view == 'overview') {
     $row = setupReportTable($sheet, $nextRow, ['ደረጃ', 'ምርት', 'የተሸጠ ካርቶን', 'የተሸጠ ፍሬ', 'ጠቅላላ ገቢ (ብር)', 'የመግዣ ወጪ (ብር)', 'የተጣራ ትርፍ (ብር)', 'የሽያጭ ጊዜ'], [7, 26, 15, 15, 18, 18, 18, 14]);
 
     $query = "SELECT 
-        ti.product_name,
+        COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) as product_name,
         COUNT(DISTINCT t.id) as times_sold,
         SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
         SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
@@ -161,9 +161,10 @@ if ($view == 'overview') {
         SUM(COALESCE(ti.item_profit, 0)) as total_profit
         FROM transactions t
         JOIN transaction_items ti ON t.id = ti.transaction_id
+        LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
         WHERE DATE(t.transaction_date) BETWEEN '$date_from_esc' AND '$date_to_esc'
         AND t.branch_id = $current_branch_id
-        GROUP BY ti.product_name
+        GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
         ORDER BY total_revenue DESC
         LIMIT 100";
 

@@ -193,30 +193,44 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_return'])) {
         $return_seller_id = $user_id;
         $return_seller_name = $current_user;
 
-        // Insert return record
+        // Insert return record — prepared statement (was raw interpolation
+        // of the seller name, product name and reason from the request).
         $gregorian_date = date('Y-m-d H:i:s');
         $ethiopian_date_display = $ethiopian_datetime['month_name'] . ' ' . $ethiopian_datetime['day'] . ', ' . $ethiopian_datetime['year'];
-        $insert_query = "INSERT INTO product_returns 
-                        (seller_id, seller_name, product_name, quantity, unit, reason, 
-                         ethiopian_date, ethiopian_time, gregorian_date, branch_id) 
-                        VALUES 
-                        ('$return_seller_id', '$return_seller_name', '$product_name', '$quantity', '$unit', 
-                         '$reason', '$ethiopian_date_display', '{$ethiopian_datetime['time']}', '$gregorian_date', $branch_id)";
-        if (!mysqli_query($conn, $insert_query)) {
+        $ins_ret = mysqli_prepare($conn, "INSERT INTO product_returns
+                        (seller_id, seller_name, product_name, quantity, unit, reason,
+                         ethiopian_date, ethiopian_time, gregorian_date, branch_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $eth_time = $ethiopian_datetime['time'];
+        mysqli_stmt_bind_param($ins_ret, 'issdsssssi',
+            $return_seller_id, $return_seller_name, $product_name, $quantity, $unit,
+            $reason, $ethiopian_date_display, $eth_time, $gregorian_date, $branch_id);
+        if (!mysqli_stmt_execute($ins_ret)) {
+            mysqli_stmt_close($ins_ret);
             mysqli_rollback($conn);
             throw new Exception("Failed to insert return record: " . mysqli_error($conn));
         }
+        mysqli_stmt_close($ins_ret);
 
         // Log in stock_logs (if table exists)
         $check_logs_table = "SHOW TABLES LIKE 'stock_logs'";
         $logs_table_exists = mysqli_query($conn, $check_logs_table);
         if ($logs_table_exists && mysqli_num_rows($logs_table_exists) > 0) {
-            $log_query = "INSERT INTO stock_logs 
-                         (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes, branch_id) 
-                         VALUES 
-                         ('$return_seller_id', '$return_seller_name', '$product_name', -$quantity, '$unit', 
-                          'return', '$current_user', '$gregorian_date', 'ተመላሽ: $reason', $branch_id)";
-            mysqli_query($conn, $log_query);
+            $neg_quantity = -$quantity;
+            $log_notes = 'ተመላሽ: ' . $reason;
+            $log_source = 'return';
+            $log_ins = mysqli_prepare($conn, "INSERT INTO stock_logs
+                         (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes, branch_id)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($log_ins, 'issdsssssi',
+                $return_seller_id, $return_seller_name, $product_name, $neg_quantity, $unit,
+                $log_source, $current_user, $gregorian_date, $log_notes, $branch_id);
+            if (!mysqli_stmt_execute($log_ins)) {
+                mysqli_stmt_close($log_ins);
+                mysqli_rollback($conn);
+                throw new Exception("Failed to log the return: " . mysqli_error($conn));
+            }
+            mysqli_stmt_close($log_ins);
         }
 
         mysqli_commit($conn);

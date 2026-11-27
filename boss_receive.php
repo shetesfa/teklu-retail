@@ -34,48 +34,22 @@ $current_branch_name = getCurrentBranchName($conn, $current_branch_id);
 // so the shared name caused "Cannot redeclare" on every load. This copy
 // keeps its own return shape (full_date + YYYY-MM-DD formatted) which
 // this page's display and hidden form field depend on.
+// Single source of truth: config.php:getEthiopianDate() (JDN-based). The old
+// copy hardcoded Sep 11 as New Year and was wrong in leap years.
+// (Named bossGetEthiopianDate because config.php already defines
+// getEthiopianDate(); this wrapper keeps the old return shape.)
 function bossGetEthiopianDate($gregorian_date = null) {
     if ($gregorian_date === null) {
         $gregorian_date = date('Y-m-d');
     }
-    
-    list($year, $month, $day) = explode('-', $gregorian_date);
-    
-    $ethiopian_months = [
-        1 => 'መስከረም', 2 => 'ጥቅምት', 3 => 'ህዳር', 4 => 'ታህሳስ',
-        5 => 'ጥር', 6 => 'የካቲት', 7 => 'መጋቢት', 8 => 'ሚያዝያ',
-        9 => 'ግንቦት', 10 => 'ሰኔ', 11 => 'ሐምሌ', 12 => 'ነሐሴ', 13 => 'ጳጉሜ'
-    ];
-    
-    // Ethiopian year calculation
-    $ethiopian_year = $year - 7;
-    if ($month < 9 || ($month == 9 && $day < 11)) {
-        $ethiopian_year--;
-    }
-    
-    // Calculate days since Ethiopian New Year (September 11)
-    $new_year = mktime(0, 0, 0, 9, 11, $year);
-    $current = mktime(0, 0, 0, $month, $day, $year);
-    
-    if ($current < $new_year) {
-        $new_year = mktime(0, 0, 0, 9, 11, $year - 1);
-    }
-    
-    $days_since_new_year = floor(($current - $new_year) / (60 * 60 * 24)) + 1;
-    
-    // Ethiopian month (each month has 30 days)
-    $ethiopian_month = ceil($days_since_new_year / 30);
-    if ($ethiopian_month > 13) $ethiopian_month = 13;
-    
-    $ethiopian_day = $days_since_new_year - (($ethiopian_month - 1) * 30);
-    
+    $eth = getEthiopianDate($gregorian_date);
     return [
-        'year' => $ethiopian_year,
-        'month' => $ethiopian_month,
-        'month_name' => $ethiopian_months[$ethiopian_month],
-        'day' => (int)$ethiopian_day,
-        'full_date' => $ethiopian_year . ' ' . $ethiopian_months[$ethiopian_month] . ' ' . (int)$ethiopian_day,
-        'formatted' => sprintf("%04d-%02d-%02d", $ethiopian_year, $ethiopian_month, $ethiopian_day)
+        'year' => $eth['year'],
+        'month' => $eth['month'],
+        'month_name' => $eth['month_name'],
+        'day' => (int)$eth['day'],
+        'full_date' => $eth['year'] . ' ' . $eth['month_name'] . ' ' . (int)$eth['day'],
+        'formatted' => sprintf("%04d-%02d-%02d", $eth['year'], $eth['month'], $eth['day'])
     ];
 }
 
@@ -136,7 +110,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_boss'])) {
     $telebirr       = floatval($_POST['telebirr'] ?? 0);
     $notes          = trim($_POST['notes'] ?? '');
     $ethiopian_date = trim($_POST['ethiopian_date'] ?? $today_ethiopian['formatted']);
-    $gregorian_date = date('Y-m-d');
+    // The Gregorian date must match the Ethiopian date actually entered
+    // (it can be backdated) — not always today.
+    $eth_parts = explode('-', $ethiopian_date);
+    $gregorian_date = (count($eth_parts) === 3)
+        ? ethiopianToGregorianDate((int)$eth_parts[0], (int)$eth_parts[1], (int)$eth_parts[2])
+        : date('Y-m-d');
 
     $total = $cash + $cbe + $abyssinia + $telebirr;
 
@@ -153,9 +132,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_boss'])) {
         mysqli_stmt_close($chk);
 
         if ($exists) {
-            // Update existing entry — prepared statement
+            // Update existing entry — prepared statement. Keep gregorian_date
+            // in step with the Ethiopian date (it can be backdated).
             $upd = mysqli_prepare($conn,
                 "UPDATE boss_daily SET
+                    gregorian_date   = ?,
                     cash_amount      = cash_amount + ?,
                     cbe_amount       = cbe_amount + ?,
                     abyssinia_amount = abyssinia_amount + ?,
@@ -163,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_boss'])) {
                     total_amount     = total_amount + ?,
                     notes            = CONCAT(notes, '\n', ?)
                  WHERE id = ?");
-            mysqli_stmt_bind_param($upd, 'dddddsi', $cash, $cbe, $abyssinia, $telebirr, $total, $notes, $existing_id);
+            mysqli_stmt_bind_param($upd, 'sdddddsi', $gregorian_date, $cash, $cbe, $abyssinia, $telebirr, $total, $notes, $existing_id);
             if (mysqli_stmt_execute($upd)) {
                 $_SESSION['success_message'] = "✅ ገንዘብ በተሳካ ሁኔታ ተመዝግቧል!";
             } else {

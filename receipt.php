@@ -48,49 +48,22 @@ while ($item = mysqli_fetch_assoc($items_result)) { $items[] = $item; }
 mysqli_stmt_close($items_stmt);
 
 // Ethiopian date conversion
+// Single source of truth: config.php:getEthiopianDate() (JDN-based). The old
+// local converter used the wrong leap-year rule and was wrong on New-Year
+// edge dates. This wrapper keeps the old return shape.
 function gregorian_to_ethiopian($gregorian_datetime) {
     try {
+        $eth = getEthiopianDate($gregorian_datetime);
         $date = new DateTime($gregorian_datetime, new DateTimeZone('Africa/Addis_Ababa'));
-        $year  = (int)$date->format('Y');
-        $month = (int)$date->format('m');
-        $day   = (int)$date->format('d');
-        $hour  = (int)$date->format('H');
-        $minute= (int)$date->format('i');
-
-        $ethiopian_months = [
-            "መስከረም","ጥቅምት","ህዳር","ታህሳስ","ጥር","የካቲት",
-            "መጋቢት","ሚያዝያ","ግንቦት","ሰኔ","ሐምሌ","ነሐሴ","ጳጉሜ"
-        ];
-
-        $is_greg_leap = ($year % 4 == 0 && ($year % 100 != 0 || $year % 400 == 0));
-        $new_year_day = $is_greg_leap ? 12 : 11;
-
-        if ($month < 9 || ($month == 9 && $day < $new_year_day)) {
-            $ethiopian_year = $year - 8;
-        } else {
-            $ethiopian_year = $year - 7;
-        }
-
-        $new_year = new DateTime($year . '-09-' . $new_year_day . ' 00:00:00', new DateTimeZone('Africa/Addis_Ababa'));
-        if ($date < $new_year) {
-            $prev_year = $year - 1;
-            $is_prev_leap = ($prev_year % 4 == 0 && ($prev_year % 100 != 0 || $prev_year % 400 == 0));
-            $new_year = new DateTime($prev_year . '-09-' . ($is_prev_leap ? 12 : 11) . ' 00:00:00', new DateTimeZone('Africa/Addis_Ababa'));
-        }
-
-        $days_diff    = $new_year->diff($date)->days;
-        $eth_month    = floor($days_diff / 30) + 1;
-        $eth_day      = ($days_diff % 30) + 1;
-        if ($eth_month > 13) $eth_month = 13;
-
+        $hour = (int)$date->format('H');
+        $minute = (int)$date->format('i');
         $hour_12 = $hour % 12;
         $hour_12 = $hour_12 == 0 ? 12 : $hour_12;
-        $am_pm   = $hour < 12 ? 'ጥዋት' : 'ከሰዓት';
-
+        $am_pm = $hour < 12 ? 'ጥዋት' : 'ከሰዓት';
         return [
-            'day'        => $eth_day,
-            'month_name' => $ethiopian_months[$eth_month - 1] ?? '',
-            'year'       => $ethiopian_year,
+            'day'        => $eth['day'],
+            'month_name' => $eth['month_name'],
+            'year'       => $eth['year'],
             'time_12h'   => sprintf("%d:%02d %s", $hour_12, $minute, $am_pm)
         ];
     } catch (Exception $e) {

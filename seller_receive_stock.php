@@ -28,64 +28,21 @@ function gregorian_to_ethiopian($year_or_date, $month = null, $day = null) {
     if ($month === null && $day === null) {
         $timestamp = is_numeric($year_or_date) ? (int)$year_or_date : strtotime((string)$year_or_date);
         if ($timestamp === false) $timestamp = time();
-        $year = (int)date('Y', $timestamp);
-        $month = (int)date('n', $timestamp);
-        $day = (int)date('j', $timestamp);
+        $date_str = date('Y-m-d H:i:s', $timestamp);
     } else {
-        $year = (int)$year_or_date;
-        $month = (int)$month;
-        $day = (int)$day;
+        $date_str = sprintf('%04d-%02d-%02d 00:00:00', (int)$year_or_date, (int)$month, (int)$day);
     }
-
-    $ethiopian_months = [
-        1 => "መስከረም", 2 => "ጥቅምት", 3 => "ህዳር", 4 => "ታህሳስ", 
-        5 => "ጥር", 6 => "የካቲት", 7 => "መጋቢት", 8 => "ሚያዝያ", 
-        9 => "ግንቦት", 10 => "ሰኔ", 11 => "ሐምሌ", 12 => "ነሐሴ", 13 => "ጳጉሜ"
-    ];
-    
-    $ethiopian_year = $year - 8;
-    $is_gregorian_leap = ($year % 4 == 0 && $year % 100 != 0) || ($year % 400 == 0);
-    $new_year_day = $is_gregorian_leap ? 12 : 11;
-    
-    if ($month > 9 || ($month == 9 && $day >= $new_year_day)) {
-        $ethiopian_year = $year - 7;
-    }
-    
-    $new_year_gregorian_year = $year;
-    if ($month < 9 || ($month == 9 && $day < $new_year_day)) {
-        $new_year_gregorian_year = $year - 1;
-    }
-    
-    $is_new_year_leap = ($new_year_gregorian_year % 4 == 0 && $new_year_gregorian_year % 100 != 0) || ($new_year_gregorian_year % 400 == 0);
-    $new_year_day_final = $is_new_year_leap ? 12 : 11;
-    
-    $jd_current = gregoriantojd($month, $day, $year);
-    $jd_new_year = gregoriantojd(9, $new_year_day_final, $new_year_gregorian_year);
-    $days_since_new_year = $jd_current - $jd_new_year;
-    
-    $ethiopian_month = floor($days_since_new_year / 30) + 1;
-    $ethiopian_day = ($days_since_new_year % 30) + 1;
-    
-    if ($ethiopian_month == 13) {
-        $is_ethiopian_leap = ($ethiopian_year % 4 == 3);
-        $max_pagume_days = $is_ethiopian_leap ? 6 : 5;
-        
-        if ($ethiopian_day > $max_pagume_days) {
-            $ethiopian_month = 1;
-            $ethiopian_day -= $max_pagume_days;
-            $ethiopian_year++;
-        }
-    }
-    
-    $ethiopian_month = max(1, min(13, $ethiopian_month));
-    
+    // Single source of truth: config.php:getEthiopianDate() (JDN-based). The
+    // old local converter used the wrong leap-year rule and was wrong on
+    // New-Year edge dates. This wrapper keeps the old return shape.
+    $eth = getEthiopianDate($date_str);
     return [
-        'year' => $ethiopian_year,
-        'month' => $ethiopian_month,
-        'month_name' => $ethiopian_months[$ethiopian_month] ?? "መስከረም",
-        'day' => $ethiopian_day,
-        'full_date' => sprintf("%04d-%02d-%02d", $ethiopian_year, $ethiopian_month, $ethiopian_day),
-        'display_date' => $ethiopian_day . ' ' . ($ethiopian_months[$ethiopian_month] ?? "መስከረም") . ' ' . $ethiopian_year
+        'year' => $eth['year'],
+        'month' => $eth['month'],
+        'month_name' => $eth['month_name'],
+        'day' => $eth['day'],
+        'full_date' => sprintf("%04d-%02d-%02d", $eth['year'], $eth['month'], $eth['day']),
+        'display_date' => $eth['day'] . ' ' . $eth['month_name'] . ' ' . $eth['year']
     ];
 }
 }

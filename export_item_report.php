@@ -38,7 +38,7 @@ $where_sql = implode(' AND ', $where_clauses);
 
 // Query aggregated sales data
 $query = "SELECT 
-            ti.product_name,
+            COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) as product_name,
             SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) as total_cartons,
             SUM(COALESCE(ti.pieces_count, ti.quantity)) as total_pieces,
             SUM(ti.subtotal) as total_amount,
@@ -47,8 +47,9 @@ $query = "SELECT
             COUNT(DISTINCT ti.transaction_id) as transaction_count
           FROM transaction_items ti
           JOIN transactions t ON ti.transaction_id = t.id
+          LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
           WHERE $where_sql
-          GROUP BY ti.product_name
+          GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
           ORDER BY total_amount DESC";
 
 $result = mysqli_query($conn, $query);

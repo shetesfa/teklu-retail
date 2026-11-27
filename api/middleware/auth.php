@@ -22,15 +22,30 @@ if (!defined('ALELTU_CONFIG_LOADED')) {
 function api_require_auth(): void {
     global $conn;
 
-    // Option 1: Active server session
+    // Option 1: Active server session — but only if the user is still active.
+    // A deactivated user loses API access immediately, even mid-session.
     if (isset($_SESSION['user_id']) && $_SESSION['user_id'] > 0) {
-        $GLOBALS['api_user'] = [
-            'user_id'   => (int)$_SESSION['user_id'],
-            'role'      => $_SESSION['role'] ?? 'seller',
-            'branch_id' => $_SESSION['branch_id'] ?? 0,
-            'auth_mode' => 'session',
-        ];
-        return;
+        $chk = mysqli_prepare($conn, "SELECT is_active FROM users WHERE id = ? LIMIT 1");
+        $session_active = false;
+        if ($chk) {
+            mysqli_stmt_bind_param($chk, 'i', $_SESSION['user_id']);
+            mysqli_stmt_execute($chk);
+            $chk_res = mysqli_stmt_get_result($chk);
+            if ($chk_row = mysqli_fetch_assoc($chk_res)) {
+                $session_active = ((int)$chk_row['is_active'] === 1);
+            }
+            mysqli_stmt_close($chk);
+        }
+        if ($session_active) {
+            $GLOBALS['api_user'] = [
+                'user_id'   => (int)$_SESSION['user_id'],
+                'role'      => $_SESSION['role'] ?? 'seller',
+                'branch_id' => $_SESSION['branch_id'] ?? 0,
+                'auth_mode' => 'session',
+            ];
+            return;
+        }
+        // Not active: fall through to token auth (which will also fail) → 401.
     }
 
     // Option 2: Offline token (device presents token issued at login time)
@@ -43,6 +58,7 @@ function api_require_auth(): void {
             "SELECT ost.user_id, ost.branch_id, ost.role
              FROM offline_session_tokens ost
              INNER JOIN devices d ON d.device_uuid = ost.device_uuid AND d.status = 'ACTIVE'
+             INNER JOIN users u ON u.id = ost.user_id AND u.is_active = 1
              WHERE ost.device_uuid = ? AND ost.token_hash = ?
                AND ost.is_revoked = 0 AND ost.expires_at > NOW()
              LIMIT 1"
@@ -76,7 +92,8 @@ function api_require_auth(): void {
  * Enforce minimum role. Roles: super_admin > admin > boss > seller
  */
 function api_require_role(string $min_role): void {
-    $hierarchy = ['seller' => 1, 'boss' => 2, 'admin' => 3, 'super_admin' => 4];
+    // Roles: super_admin > admin > manager > boss > cashier > seller
+    $hierarchy = ['seller' => 1, 'cashier' => 2, 'boss' => 3, 'manager' => 4, 'admin' => 5, 'super_admin' => 6];
     $user_role = $GLOBALS['api_user']['role'] ?? 'seller';
     if (($hierarchy[$user_role] ?? 0) < ($hierarchy[$min_role] ?? 0)) {
         http_response_code(403);
@@ -114,9 +131,13 @@ function api_rate_limit(string $identifier, string $endpoint, int $limit = 60, i
              NOW(),
              window_start
            ),
-           is_blocked = IF(request_count + 1 > ?, 1, 0)"
+           -- is_blocked must follow the NEW count: when the window resets the
+           -- count restarts at 1, so a previously blocked identifier unblocks.
+           is_blocked = IF(
+             IF(TIMESTAMPDIFF(SECOND, window_start, NOW()) > ?, 1, request_count + 1) > ?,
+             1, 0)"
     );
-    mysqli_stmt_bind_param($stmt, 'ssiii', $identifier, $endpoint, $window_sec, $window_sec, $limit);
+    mysqli_stmt_bind_param($stmt, 'ssiiii', $identifier, $endpoint, $window_sec, $window_sec, $window_sec, $limit);
     mysqli_stmt_execute($stmt);
 
     // Read current state

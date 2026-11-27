@@ -106,6 +106,15 @@ if (!mysqli_stmt_execute($upd)) {
 }
 mysqli_stmt_close($upd);
 
+// Password reset: revoke every offline token for this user so old
+// sessions/devices cannot keep syncing with the old password.
+$rev = mysqli_prepare($conn, "UPDATE offline_session_tokens SET is_revoked = 1 WHERE user_id = ?");
+if ($rev) {
+    mysqli_stmt_bind_param($rev, 'i', $requested_user_id);
+    mysqli_stmt_execute($rev);
+    mysqli_stmt_close($rev);
+}
+
 // Log the reset for audit trail
 error_log(sprintf('[PASSWORD RESET] super_admin user_id=%d reset password for user_id=%d at %s',
     $current_user_id, $requested_user_id, date('Y-m-d H:i:s')));

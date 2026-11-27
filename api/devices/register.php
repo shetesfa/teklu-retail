@@ -4,8 +4,19 @@
  */
 session_start();
 require_once '../../config.php';
+require_once '../middleware/auth.php';
 
 header('Content-Type: application/json');
+
+// Device registration is only for a signed-in user: an unauthenticated
+// caller must not be able to register a device in any branch. The branch
+// always comes from the server (the login's branch), never the request.
+if (!isset($_SESSION['user_id']) || $_SESSION['user_id'] <= 0) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'error' => 'UNAUTHORIZED', 'message' => 'Sign in first.']);
+    exit();
+}
+api_rate_limit('device-register:ip:' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 'devices/register', 30, 60);
 
 $input = json_decode(file_get_contents('php://input'), true);
 if (!$input || empty($input['device_uuid'])) {
@@ -15,7 +26,7 @@ if (!$input || empty($input['device_uuid'])) {
 
 $device_uuid = trim($input['device_uuid']);
 $device_name = trim($input['device_name'] ?? 'POS Terminal');
-$branch_id   = intval($input['branch_id'] ?? 1);
+$branch_id   = (int)getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['role'] ?? 'seller');
 $app_version = trim($input['app_version'] ?? '1.0.0');
 $user_id     = $_SESSION['user_id'] ?? NULL;
 

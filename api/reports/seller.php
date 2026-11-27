@@ -21,7 +21,7 @@ $stmt = mysqli_prepare($conn, "SELECT
     SUM(t.total_amount)                    as total_revenue,
     AVG(t.total_amount)                    as avg_sale_value,
     COUNT(DISTINCT DATE(t.transaction_date)) as days_active,
-    SUM(CASE WHEN t.sale_uuid IS NOT NULL THEN 1 ELSE 0 END) as offline_sales,
+    SUM(CASE WHEN t.device_uuid IS NOT NULL AND t.device_uuid <> '' THEN 1 ELSE 0 END) as offline_sales,
     MIN(t.transaction_date)                as first_sale,
     MAX(t.transaction_date)                as last_sale
   FROM transactions t
@@ -37,14 +37,15 @@ while ($r = mysqli_fetch_assoc($res)) $sellers[] = $r;
 
 // Top products per seller (top 5 overall)
 $stmt2 = mysqli_prepare($conn, "SELECT
-    ti.product_name,
+    COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) as product_name,
     SUM(ti.quantity) as total_qty,
     SUM(ti.quantity * ti.unit_price) as total_revenue,
     COUNT(DISTINCT ti.transaction_id) as num_transactions
   FROM transaction_items ti
   JOIN transactions t ON t.id = ti.transaction_id
+  LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
   WHERE t.branch_id = ? AND DATE(t.transaction_date) BETWEEN ? AND ?
-  GROUP BY ti.product_name
+  GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
   ORDER BY total_revenue DESC LIMIT 10");
 mysqli_stmt_bind_param($stmt2, 'iss', $branch_id, $date_from, $date_to);
 mysqli_stmt_execute($stmt2);

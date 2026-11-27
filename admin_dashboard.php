@@ -40,7 +40,10 @@ function formatEthiopianTime12Hour($dateTime) {
 }
 
 function formatEthiopianDate($dateTime) {
-    return $dateTime->format('Y-m-d');
+    // Was: the Gregorian date (Y-m-d). Now the real Ethiopian date via the
+    // shared JDN converter in config.php.
+    $eth = getEthiopianDate($dateTime->format('Y-m-d H:i:s'));
+    return $eth['formatted'];
 }
 
 // Get current date and time in Gregorian 12-hour format
@@ -56,7 +59,7 @@ $excl        = implode(',', $excluded_user_ids);
 
 $stats_query = "
     SELECT
-        COUNT(DISTINCT CASE WHEN DATE(transaction_date) >= CURDATE() THEN id END)          AS today_transactions,
+        COUNT(DISTINCT CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN id END)          AS today_transactions,
         COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_amount ELSE 0 END), 0) AS today_sales,
         COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_cost ELSE 0 END), 0)   AS today_cost,
         COALESCE(SUM(CASE WHEN transaction_date BETWEEN '$today_start' AND '$today_end' THEN total_profit ELSE 0 END), 0) AS today_profit,
