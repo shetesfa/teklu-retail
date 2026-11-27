@@ -2480,10 +2480,6 @@ if (isset($_SESSION['error'])) {
             form.submit();
         }
     }
-            document.body.appendChild(form);
-            form.submit();
-        }
-    }
     
     document.addEventListener('click', function(e) {
         const modal = document.getElementById('editModalOverlay');
