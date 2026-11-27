@@ -88,24 +88,21 @@ It features native support for the **Ethiopian Calendar (JDN engine)**, dynamic 
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/shetesfa/aleltu-pos-backend.git
+git clone https://github.com/shetesfa/teklu-retail.git
 ```
 
 ### 2. Directory Placement
 Copy or move the repository files to your local server document root:
-* **XAMPP (Windows):** `C:\xampp\htdocs\aleltu`
-* **Linux (Apache/Nginx):** `/var/www/html/aleltu`
+* **XAMPP (Windows):** `C:\xampp\htdocs\teklu-retail`
+* **Linux (Apache/Nginx):** `/var/www/html/teklu-retail`
 
 ### 3. Database Initialization
 1. Open phpMyAdmin (`http://localhost/phpmyadmin`) or MySQL CLI.
-2. Create a database named `aleltu` with character set `utf8mb4` and collation `utf8mb4_unicode_ci`:
+2. Create a database named `teklu_retail` with character set `utf8mb4` and collation `utf8mb4_unicode_ci`:
    ```sql
-   CREATE DATABASE aleltu CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE DATABASE teklu_retail CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
-3. Import the clean production schema file:
-   ```bash
-   mysql -u root -p aleltu < "aleltu now real database.sql"
-   ```
+3. The live database is `tesfa_aleltu_db` on alwaysdata (`mysql-tesfa.alwaysdata.net`); set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASS` in the environment (see `render.yaml`).
 
 ### 4. Configure Connection (`config.php`)
 Open `config.php` and verify your local database credentials:
@@ -113,13 +110,13 @@ Open `config.php` and verify your local database credentials:
 $host = 'localhost';
 $username = 'root';
 $password = '';
-$database = 'aleltu';
+$database = 'teklu_retail';
 ```
 
 ### 5. Launch & Login
 Open your browser and navigate to:
 ```
-http://localhost/aleltu
+http://localhost/teklu-retail
 ```
 
 ---
@@ -127,7 +124,7 @@ http://localhost/aleltu
 ## 📁 System Architecture & Directory Map
 
 ```
-aleltu/
+teklu-retail/
 ├── api/
 │   ├── sync/batch.php          # Atomic offline transaction batch synchronizer
 │   └── reports/alerts.php      # Real-time low-stock alert dispatcher

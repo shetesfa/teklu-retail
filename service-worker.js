@@ -90,7 +90,7 @@ function isApiOrMutating(request, url) {
   const skip = [
     '/api/', 'save_transaction', 'process_return',
     'logout.php', 'delete_record', 'delete_transaction',
-    'export_', 'backup.php', 'update_stock_batch',
+    'export_', 'update_stock_batch',
     'decrease_stock', 'restore_pending_stock',
   ];
   return skip.some((s) => url.pathname.includes(s));
