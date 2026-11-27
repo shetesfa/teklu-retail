@@ -62,7 +62,7 @@ function get_ethiopian_date_time() {
         $eth_time_12h = date('h:i A');
         
         return [
-            'date' => $eth['short'],
+            'date' => $eth['formatted'],
             'time' => $eth_time_12h,
             'full_datetime' => $eth['short'] . ' ' . $eth_time_12h,
             'formatted' => $eth['formatted'],
@@ -1655,7 +1655,8 @@ if (isset($_SESSION['error'])) {
             else if (diffDays < 360) { ethMonth = 12; ethDay = diffDays - 330 + 1; }
             else { ethMonth = 13; ethDay = diffDays - 360 + 1; if (ethDay > 6) ethDay = 6; }
             
-            const ethDate = ethYear + '-' + ethMonth.toString().padStart(2, '0') + '-' + ethDay.toString().padStart(2, '0');
+            const ethMonths = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
+            const ethDate = ethDay + ' ' + ethMonths[ethMonth - 1] + ' ' + ethYear;
             
             let hours = ethiopianTime.getUTCHours();
             const minutes = String(ethiopianTime.getUTCMinutes()).padStart(2, '0');

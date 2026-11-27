@@ -627,6 +627,7 @@ if ($is_ajax) {
             max-width: 800px;
             max-height: 90vh;
             overflow-y: auto;
+            box-sizing: border-box;
             box-shadow: 0 10px 30px rgba(0,0,0,0.2);
         }
         .receipt-container {
@@ -634,6 +635,8 @@ if ($is_ajax) {
             padding: 20px;
             max-width: 320px;
             margin: 0 auto;
+            overflow-x: auto;
+            box-sizing: border-box;
             font-family: 'Courier New', monospace;
         }
         .receipt-header { text-align: center; padding-bottom: 15px; margin-bottom: 15px; border-bottom: 2px dashed #333; }
@@ -937,7 +940,7 @@ if ($is_ajax) {
                         <i class="fas fa-info-circle"></i>
                         Total: <span id="totalRecords"><?php echo $total_records; ?></span> transactions
                     </span>
-                    <button class="export-btn" onclick="window.location.href='export_daily_view.php?branch_id=<?php echo $branch_id; ?>&date_range=<?php echo $date_range; ?>&seller=<?php echo urlencode($filter_seller); ?>&payment_method=<?php echo urlencode($filter_payment); ?>&search_item=<?php echo urlencode($search_item); ?>&search_receipt_id=<?php echo urlencode($search_receipt_id); ?>'">
+                    <button class="export-btn" onclick="window.location.href='export_report.php?branch_id=<?php echo $branch_id; ?>&date_range=<?php echo $date_range; ?>'">
                         <i class="fas fa-file-excel"></i> Export to Excel
                     </button>
                 </div>

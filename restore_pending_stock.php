@@ -2,8 +2,8 @@
 session_start();
 require_once 'config.php';
 
-// Only admin can run this
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
+// Only admin / super_admin can run this
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['admin', 'super_admin'], true)) {
     die("Access denied!");
 }
 

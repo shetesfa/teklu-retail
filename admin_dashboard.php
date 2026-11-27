@@ -352,9 +352,11 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
         }
         
         .stat-card .number {
-            font-size: 42px;
+            font-size: clamp(22px, 3.2vw, 42px);
             font-weight: 800;
             margin: 15px 0;
+            line-height: 1.15;
+            overflow-wrap: break-word;
             color: #2c3e50;
         }
         

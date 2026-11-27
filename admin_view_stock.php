@@ -221,6 +221,17 @@ while ($row = mysqli_fetch_assoc($prod_res)) {
 }
 mysqli_stmt_close($stmt);
 
+// Per-unit totals — quantities in kg, litres and pieces must never be added
+// together, so the header cards show one line per unit instead of a single
+// mixed-unit sum.
+$unit_totals = [];
+foreach ($product_breakdown as $pb) {
+    $u = $pb['unit'] ?? 'pcs';
+    if (!isset($unit_totals[$u])) $unit_totals[$u] = ['in' => 0, 'out' => 0];
+    $unit_totals[$u]['in']  += (float)$pb['in_qty'];
+    $unit_totals[$u]['out'] += (float)$pb['out_qty'];
+}
+
 // -------------------------------------------------------------
 // 3. FETCH DETAILED STOCK INFLOW ROWS
 // -------------------------------------------------------------
@@ -290,6 +301,17 @@ if ($sources_res) {
         if (!empty($src['source'])) $available_sources[] = $src['source'];
     }
 }
+
+// Dedupe by display name — several raw spellings (legeadi/legedadi,
+// hanok/henok, ብሩክ/biruk) all display as one source, which listed
+// Aberham, Biruk, Henok and Legedadi twice each in the filter.
+$seen_src = [];
+$deduped_sources = [];
+foreach ($available_sources as $src) {
+    $disp = getSourceDisplayName($src);
+    if (!isset($seen_src[$disp])) { $seen_src[$disp] = true; $deduped_sources[] = $src; }
+}
+$available_sources = $deduped_sources;
 
 function getSourceDisplayName($src) {
     $raw = trim($src);
@@ -1012,7 +1034,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                 <div class="stat-icon"><i class="fas fa-arrow-down"></i></div>
                 <div class="stat-info">
                     <h4>የገባ ስቶክ</h4>
-                    <div class="stat-val text-success">+<?php echo number_format($summary_stats['total_inflow'], 2); ?></div>
+                    <div class="stat-val text-success" style="font-size:15px;line-height:1.6;"><?php foreach ($unit_totals as $u => $t): ?>+<?php echo number_format($t['in'], 2); ?> <?php echo htmlspecialchars($u); ?><br><?php endforeach; ?></div>
                 </div>
             </div>
 
@@ -1020,14 +1042,14 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                 <div class="stat-icon"><i class="fas fa-arrow-up"></i></div>
                 <div class="stat-info">
                     <h4>ተመላሽ/ቅነሳ</h4>
-                    <div class="stat-val text-danger">-<?php echo number_format($summary_stats['total_outflow'], 2); ?></div>
+                    <div class="stat-val text-danger" style="font-size:15px;line-height:1.6;"><?php foreach ($unit_totals as $u => $t): ?>-<?php echo number_format($t['out'], 2); ?> <?php echo htmlspecialchars($u); ?><br><?php endforeach; ?></div>
                 </div>
             </div>
 
             <div class="stat-card products">
                 <div class="stat-icon"><i class="fas fa-boxes"></i></div>
                 <div class="stat-info">
-                    <h4>ምርቶች</h4>
+                    <h4>የተለዩ ምርቶች (ስቶክ)</h4>
                     <div class="stat-val"><?php echo number_format($summary_stats['unique_products']); ?></div>
                 </div>
             </div>
@@ -1237,7 +1259,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                         በምርት የተጠቃለለ የስቶክ ገቢ ማጠቃለያ (Summary by Product)
                     </div>
                     <span class="badge-source" style="padding: 4px 10px; border-radius: 4px; font-weight: 700;">
-                        <?php echo count($product_breakdown); ?> የተመዘገቡ ምርቶች
+                        <?php echo count($product_breakdown); ?> ምርት+መለኪያ መዝገቦች
                     </span>
                 </div>
 

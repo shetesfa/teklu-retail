@@ -1,12 +1,17 @@
 <?php
 session_start();
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'seller') {
+// Sellers see their own inbox; admins and super_admins see every seller's
+// notifications (approve/reject stays with the owning seller).
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['seller', 'admin', 'super_admin'], true)) {
     header("Location: index.php");
     exit();
 }
 
 require_once 'config.php';
 $seller_id = $_SESSION['user_id'];
+$viewer_role = $_SESSION['role'] ?? '';
+$is_privileged_viewer = in_array($viewer_role, ['admin', 'super_admin'], true);
+$notif_user_filter = $is_privileged_viewer ? '1=1' : "user_id = '$seller_id'";
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
@@ -155,12 +160,12 @@ $notifications_query = mysqli_query($conn,
     "SELECT n.*, st.product_name, st.quantity, st.unit, st.status as transfer_status
      FROM notifications n
      LEFT JOIN stock_transfers st ON n.related_id = st.id
-     WHERE n.user_id = '$seller_id'
+     WHERE $notif_user_filter
      ORDER BY n.created_at DESC"
 );
 
 // Get unread count
-$unread_query = "SELECT COUNT(*) as count FROM notifications WHERE user_id = '$seller_id' AND is_read = 0";
+$unread_query = "SELECT COUNT(*) as count FROM notifications WHERE $notif_user_filter AND is_read = 0";
 $unread_result = mysqli_query($conn, $unread_query);
 $unread_count = mysqli_fetch_assoc($unread_result)['count'] ?? 0;
 ?>
@@ -530,6 +535,7 @@ $unread_count = mysqli_fetch_assoc($unread_result)['count'] ?? 0;
                     </div>
                     
                     <div class="action-buttons">
+                        <?php if ((int)$notification['user_id'] === (int)$_SESSION['user_id']): ?>
                         <form method="POST" style="display:inline" onsubmit="return confirm('Approve this stock transfer?')">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES); ?>">
                             <input type="hidden" name="notification_action" value="approve">
@@ -546,6 +552,7 @@ $unread_count = mysqli_fetch_assoc($unread_result)['count'] ?? 0;
                             <i class="fas fa-times"></i> Reject
                             </button>
                         </form>
+                        <?php endif; ?>
                         <?php if(!$notification['is_read']): ?>
                         <form method="POST" style="display:inline">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES); ?>">

@@ -173,7 +173,10 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     }
 
     // ---- Sales (from transaction_items joined to transactions) ----
-    $sql = "SELECT DATE(t.transaction_date) d, ti.product_id, ti.product_name,
+    // Product names resolve through the products table: old rows stored
+    // product_name as '0', which used to appear as a phantom product "0".
+    $sql = "SELECT DATE(t.transaction_date) d, MIN(ti.product_id) product_id,
+                   COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) product_name,
                    SUM(COALESCE(ti.pieces_count, ti.quantity)) qty,
                    SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) carton_qty,
                    SUM(ti.subtotal) revenue,
@@ -182,11 +185,12 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
                    COUNT(DISTINCT t.id) tx_count
             FROM transaction_items ti
             JOIN transactions t ON t.id = ti.transaction_id
+            LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
             WHERE t.branch_id = $current_branch_id
               AND DATE(t.transaction_date) IN ($date_in)
               $prod_filter_sql
-            GROUP BY d, ti.product_id, ti.product_name
-            ORDER BY d ASC, ti.product_name ASC";
+            GROUP BY d, COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)
+            ORDER BY d ASC, product_name ASC";
     $res = mysqli_query($conn, $sql);
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
@@ -220,6 +224,32 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
             $grand_cost       += (float)$row['cost'];
             $grand_profit     += (float)$row['profit'];
             $grand_tx_count   += (int)$row['tx_count'];
+        }
+    }
+
+    // ---- Headline totals from the transactions table itself ----
+    // Item lines miss sales that have no items (five 100.00 test sales), and
+    // summing per-product DISTINCT counts double-counts a sale whose items
+    // sit in two products — so revenue and the transaction count come from
+    // here. (Skipped when a product filter is on: then the item-based
+    // per-product totals are the right scope.)
+    if (empty($selected_product_ids)) {
+        $tot_sql = "SELECT DATE(transaction_date) d, COUNT(*) tx, COALESCE(SUM(total_amount), 0) rev
+                    FROM transactions
+                    WHERE branch_id = $current_branch_id
+                      AND DATE(transaction_date) IN ($date_in)
+                    GROUP BY DATE(transaction_date)";
+        $tot_res = mysqli_query($conn, $tot_sql);
+        if ($tot_res) {
+            $grand_revenue = 0;
+            $grand_tx_count = 0;
+            while ($trow = mysqli_fetch_assoc($tot_res)) {
+                $grand_revenue += (float)$trow['rev'];
+                $grand_tx_count += (int)$trow['tx'];
+                $d = $trow['d'];
+                if (!isset($report[$d])) $report[$d] = ['products' => [], 'sale_total' => 0, 'stock' => [], 'stock_total' => 0];
+                $report[$d]['sale_total'] = (float)$trow['rev'];
+            }
         }
     }
 
@@ -269,13 +299,14 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     }
 
     $prior_sales = [];
-    $prior_sales_sql = "SELECT ti.product_name, SUM(COALESCE(ti.pieces_count, ti.quantity)) qty
+    $prior_sales_sql = "SELECT COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) product_name, SUM(COALESCE(ti.pieces_count, ti.quantity)) qty
                         FROM transaction_items ti
                         JOIN transactions t ON t.id = ti.transaction_id
+                        LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
                         WHERE t.branch_id = $current_branch_id
                           AND DATE(t.transaction_date) < '$min_date'
                           $prod_filter_sql
-                        GROUP BY ti.product_name";
+                        GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)";
     $psar = mysqli_query($conn, $prior_sales_sql);
     if ($psar) {
         while ($row = mysqli_fetch_assoc($psar)) {
@@ -1275,6 +1306,9 @@ table.report-table tr:hover td { background: #e2e8f0; }
                     </tfoot>
                 </table>
             </div>
+            <?php if ($grand_cost <= 0): ?>
+            <p style="margin:10px 2px 0;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;font-size:13px;">⚠️ ወጪ እና ትርፍ 0.00 ሆነው ይታያሉ ምክንያቱም ለእነዚህ ሽያጮች የመግዣ ዋጋ (buy price) በጭራሽ አልተመዘገበም — ስለዚህ ትርፍ ከዚህ data ሊሰላ አይችልም። (Cost and profit show 0.00 because no buy price was ever recorded for these sales, so profit cannot be calculated from this data.)</p>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
 

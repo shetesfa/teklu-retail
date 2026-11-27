@@ -15,13 +15,14 @@
             border-bottom: 3px solid #ef4444;
             box-shadow: 0 4px 30px rgba(239,68,68,.45);
             transform: translateY(-110%);
-            transition: transform .42s cubic-bezier(.34,1.56,.64,1);
+            visibility: hidden;
+            transition: transform .42s cubic-bezier(.34,1.56,.64,1), visibility 0s linear .42s;
             display: flex; align-items: center;
             justify-content: space-between;
             padding: 5px 12px; gap: 8px; flex-wrap: nowrap;
             font-family: 'Segoe UI',Tahoma,sans-serif;
         }
-        #aleltu-offline-banner.aob-visible { transform: translateY(0); }
+        #aleltu-offline-banner.aob-visible { transform: translateY(0); visibility: visible; transition: transform .42s cubic-bezier(.34,1.56,.64,1), visibility 0s; }
 
         /* ── pulsing WiFi-off icon ── */
         .aob-wifi-wrap { position:relative; width:30px; height:30px; flex-shrink:0; }

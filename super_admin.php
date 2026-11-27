@@ -651,7 +651,7 @@ if($transactions_table_exists) {
             </div>
             <div class="stat-card">
                 <div class="stat-header">
-                    <div><div class="stat-title">ጠቅላላ ተጠቃሚዎች</div><div class="stat-value"><?php echo $stats['total_users']; ?></div></div>
+                    <div><div class="stat-title">ጠቅላላ ተጠቃሚዎች (<?php echo htmlspecialchars($current_branch_name); ?>)</div><div class="stat-value"><?php echo $stats['total_users']; ?></div></div>
                     <div class="stat-icon users"><i class="fas fa-users"></i></div>
                 </div>
             </div>

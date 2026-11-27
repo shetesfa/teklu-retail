@@ -32,8 +32,14 @@ if ($user_role !== 'super_admin' && (int)$transaction['branch_id'] !== (int)$cur
     die("Access denied. This receipt does not belong to your branch.");
 }
 
-// Get items (prepared statement — was raw string interpolation)
-$items_stmt = mysqli_prepare($conn, "SELECT * FROM transaction_items WHERE transaction_id = ?");
+// Get items — resolve the display name the same way the History modal does:
+// old rows stored product_name as '0', so fall back to the products table
+// via product_id and the receipt shows the real item name.
+$items_stmt = mysqli_prepare($conn, "SELECT ti.*,
+        COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS resolved_product_name
+    FROM transaction_items ti
+    LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
+    WHERE ti.transaction_id = ?");
 mysqli_stmt_bind_param($items_stmt, "i", $transaction_id);
 mysqli_stmt_execute($items_stmt);
 $items_result = mysqli_stmt_get_result($items_stmt);
@@ -212,7 +218,7 @@ mysqli_close($conn);
                     }
                 ?>
                 <tr>
-                    <td><?php echo htmlspecialchars($item['product_name']); ?></td>
+                    <td><?php echo htmlspecialchars($item['resolved_product_name'] ?? $item['product_name']); ?></td>
                     <td class="qty"><?php echo $qty_display; ?></td>
                     <td class="price"><?php echo number_format((float)$item['unit_price'], 2); ?></td>
                     <td class="total"><?php echo number_format((float)$item['subtotal'], 2); ?></td>
@@ -221,6 +227,13 @@ mysqli_close($conn);
             </tbody>
         </table>
 
+        <?php
+        // Old sales never recorded paid_amount (0) although they were paid in
+        // full — show the total as paid instead of a misleading 0.00.
+        $paid_display = (float)($transaction['paid_amount'] ?? 0);
+        if ($paid_display <= 0) $paid_display = (float)$transaction['total_amount'];
+        $change_display = (float)($transaction['paid_amount'] ?? 0) > 0 ? (float)($transaction['change_amount'] ?? 0) : 0;
+        ?>
         <div class="receipt-totals">
             <div class="total-row">
                 <span>ጠቅላላ ድምር:</span>
@@ -228,11 +241,11 @@ mysqli_close($conn);
             </div>
             <div class="total-row">
                 <span>የተከፈለ:</span>
-                <span><?php echo number_format((float)$transaction['paid_amount'], 2); ?> ብር</span>
+                <span><?php echo number_format($paid_display, 2); ?> ብር</span>
             </div>
             <div class="total-row grand-total">
                 <span>ቀሪ / ልዩነት:</span>
-                <span><?php echo number_format((float)$transaction['change_amount'], 2); ?> ብር</span>
+                <span><?php echo number_format($change_display, 2); ?> ብር</span>
             </div>
         </div>
 

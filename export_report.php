@@ -17,6 +17,21 @@ $period = $_GET['period'] ?? '1month';
 $custom_start = $_GET['start_date'] ?? '';
 $custom_end = $_GET['end_date'] ?? '';
 
+// History's Export button passes date_range (today/7day/30day/180day/...),
+// not period — map it so the button downloads the filtered range instead
+// of defaulting to the last month (which is empty: no sales since Aug 2026).
+if (!isset($_GET['period']) && isset($_GET['date_range'])) {
+    $dr_map = ['3day' => '3days', '7day' => '1week', '14day' => '2weeks', '21day' => '3weeks', '30day' => '1month', '60day' => '2months', '90day' => '3months', '180day' => '6months', '365day' => '1year'];
+    $dr = $_GET['date_range'];
+    if (isset($dr_map[$dr])) {
+        $period = $dr_map[$dr];
+    } elseif ($dr === 'today') {
+        $period = 'custom'; $custom_start = date('Y-m-d'); $custom_end = date('Y-m-d');
+    } elseif ($dr === 'yesterday') {
+        $period = 'custom'; $custom_start = date('Y-m-d', strtotime('-1 day')); $custom_end = date('Y-m-d', strtotime('-1 day'));
+    }
+}
+
 // Get branch info
 $current_branch_id = getCurrentBranchId($conn, $_SESSION['user_id'], $_SESSION['role']);
 if ($_SESSION['role'] === 'super_admin' && isset($_GET['branch_id']) && intval($_GET['branch_id']) > 0) {

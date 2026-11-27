@@ -731,6 +731,7 @@ foreach ($data as $d) {
             height: 100%;
             border: none;
             padding: 6px 8px;
+            box-sizing: border-box;
             font-size: 0.85rem;
             background: transparent;
             outline: none;
@@ -951,7 +952,7 @@ foreach ($data as $d) {
                     <th style="width: 100px;">የአንዱ ትርፍ<div>Profit/Unit</div></th>
                     <th style="width: 100px;">ጠቅላላ ሽያጭ<div>Total Sell</div></th>
                     <th style="width: 100px;">ትርፍ<div>Profit</div></th>
-                    <th style="width: 100px;">ቀን<div>Date</div></th>
+                    <th style="width: 130px;">ቀን<div>Date</div></th>
                 </tr>
             </thead>
             <tbody>
