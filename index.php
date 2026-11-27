@@ -470,6 +470,25 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> በመግባት ላይ...';
             return true;
         });
+
+        // After a logout, wipe the offline cache + service worker so the
+        // logged-in pages cannot come back from cache (logout looked broken).
+        // Runs only on ?logged_out=1, then drops the flag from the URL.
+        (function () {
+            var params = new URLSearchParams(window.location.search);
+            if (!params.has('logged_out')) return;
+            window.history.replaceState({}, '', window.location.pathname);
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    regs.forEach(function (r) { r.unregister(); });
+                });
+            }
+            if ('caches' in window) {
+                caches.keys().then(function (names) {
+                    names.forEach(function (n) { caches.delete(n); });
+                });
+            }
+        })();
     </script>
 </body>
 </html>

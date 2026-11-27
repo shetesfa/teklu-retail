@@ -1,14 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // ALELTU POS — Service Worker (Offline-First Unified Cache)
-// Version: v4 — caches all PHP pages so the web build works offline too.
+// Version: v13 — caches all PHP pages so the web build works offline too.
+// (v13: logout now wipes caches via index.php?logged_out=1, so bumping the
+// cache version forces every device to drop the old cached shells.)
 // Strategy:
 //   • HTML pages     → Network-First, cache on success, serve cache on failure
 //   • Static assets  → Cache-First, update in background
 //   • API/POST       → Network-Only (never cached; queued by OfflineJsBridge)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION  = 'aleltu-pos-v12';
-const DYNAMIC_CACHE  = 'aleltu-dynamic-v12';
+const CACHE_VERSION  = 'aleltu-pos-v13';
+const DYNAMIC_CACHE  = 'aleltu-dynamic-v13';
 
 // PHP pages to pre-cache on install
 const PHP_PAGES = [
