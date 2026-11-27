@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 session_start();
 
 // Disable browser caching for history reports

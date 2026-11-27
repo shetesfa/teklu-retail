@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // index.php - COMPLETE FIXED VERSION
 session_start();
 require_once "config.php";

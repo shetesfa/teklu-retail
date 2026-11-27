@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
@@ -609,4 +609,3 @@ if (!function_exists('get_ethiopian_time_display')) {
         return "{$eth_hour}:{$min} {$period}";
     }
 }
-?>
