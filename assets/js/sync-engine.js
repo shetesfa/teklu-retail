@@ -151,7 +151,12 @@ class SyncEngine {
             const data = await res.json();
             if (!data.success) return;
 
-            if (!data.has_changes) { console.log('[Sync] Inventory up to date at v' + data.server_version); return; }
+            if (!data.has_changes) {
+                // Adopt the server version even when nothing changed, so a
+                // device can never get stuck on a stale stored version.
+                localStorage.setItem(this.VERSION_KEY, String(data.server_version));
+                console.log('[Sync] Inventory up to date at v' + data.server_version); return;
+            }
 
             if (data.products && data.products.length > 0) await window.aleltuDB.syncProducts(data.products);
             if (data.inventory && data.inventory.length > 0) await window.aleltuDB.syncSellerInventory(data.inventory);

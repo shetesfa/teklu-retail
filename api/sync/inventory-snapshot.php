@@ -94,25 +94,21 @@ if ($rules_stmt) {
     mysqli_stmt_close($rules_stmt);
 }
 
-// ── Up to date check — still return offline_rules ─────────────────────────────
-if ($since_version >= $server_version && $since_version > 0) {
-    echo json_encode([
-        'success'        => true,
-        'since_version'  => $since_version,
-        'server_version' => $server_version,
-        'has_changes'    => false,
-        'products'       => [],
-        'inventory'      => [],
-        'offline_rules'  => $offline_rules,
-    ]);
-    exit;
-}
+// ── No up-to-date shortcut ───────────────────────────────────────────────────
+// Incremental sync was removed (2026-11-28): nothing ever bumped the version
+// counter, so a device that stored version > 0 could get has_changes:false
+// forever and never receive inventory updates again. The shop has one branch
+// and a small catalogue, so every refresh is a full refresh — always correct.
 
 $products  = [];
 $inventory = [];
 
-// ── FULL REFRESH (since_version = 0) ─────────────────────────────────────────
-if ($since_version === 0) {
+// ── ALWAYS FULL REFRESH ──────────────────────────────────────────────────────
+// Incremental sync removed (2026-11-28): the version counter was never
+// bumped by any write, so the diff path could only return empty diffs while
+// devices went stale. Full refresh every time; the else branch below is
+// unreachable and kept only as a reference for the diff queries.
+if (true) {
     // All active products for this branch
     $p_stmt = mysqli_prepare($conn,
         "SELECT id, name, '' AS code, '' AS barcode, 0 AS category_id, COALESCE(unit, 'pcs') AS unit,
