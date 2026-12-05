@@ -17,10 +17,9 @@ $user_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
 $user_role = $_SESSION['role'] ?? 'seller';
 
 // Get branch info based on user role
-$user_branch = getUserBranch($conn, $user_id); else {
-    $branch_id = getCurrentBranchId($conn, $user_id, $user_role);
-    $branch_name = getCurrentBranchName($conn, $branch_id);
-}
+$user_branch = getUserBranch($conn, $user_id);
+$branch_id = getCurrentBranchId($conn, $user_id, $user_role);
+$branch_name = getCurrentBranchName($conn, $branch_id);
 
 // ========== ETHIOPIAN DATE FUNCTIONS ==========
 if (!function_exists('gregorian_to_ethiopian')) {
