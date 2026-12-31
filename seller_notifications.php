@@ -172,7 +172,7 @@ $unread_count = mysqli_fetch_assoc($unread_result)['count'] ?? 0;
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Notifications - Aleltu POS</title>
+    <title>Notifications - Teklu Retail</title>
     <style>
         * {
             margin: 0;

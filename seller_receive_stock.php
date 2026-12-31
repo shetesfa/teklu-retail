@@ -337,17 +337,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
         http_response_code(403);
         exit('Invalid request.');
     }
-    $item_name          = trim(mysqli_real_escape_string($conn, $_POST['item_name']));
+    // Values are bound into prepared statements below, so they must NOT be
+    // mysqli_real_escape_string'd first (that stored literal backslashes).
+    $item_name          = trim($_POST['item_name'] ?? '');
     $quantity           = floatval($_POST['quantity'] ?? 0);
-    $unit               = trim(mysqli_real_escape_string($conn, $_POST['unit'] ?? 'pcs'));
-    $source             = trim(mysqli_real_escape_string($conn, $_POST['source'] ?? 'purchase'));
-    $notes              = trim(mysqli_real_escape_string($conn, $_POST['notes'] ?? ''));
+    $unit               = trim($_POST['unit'] ?? 'pcs');
+    $source             = trim($_POST['source'] ?? 'purchase');
+    $notes              = trim($_POST['notes'] ?? '');
     $pieces_per_carton  = max(1.0, floatval($_POST['pieces_per_carton'] ?? 1.0));
     $buy_money          = floatval($_POST['buy_money'] ?? 0.0); // buy price per piece
     $carton_buy_price   = floatval($_POST['carton_buy_price'] ?? 0.0);
     $retail_price       = floatval($_POST['price'] ?? 0.0); // retail selling price per piece
     $wholesale_price    = floatval($_POST['wholesale_price'] ?? 0.0); // wholesale price per carton
-    $package_type       = trim(mysqli_real_escape_string($conn, $_POST['package_type'] ?? 'carton'));
+    $package_type       = trim($_POST['package_type'] ?? 'carton');
+
+    if ($item_name === '' || $quantity <= 0 || $buy_money < 0 || $carton_buy_price < 0 || $retail_price < 0 || $wholesale_price < 0) {
+        $_SESSION['message'] = "❌ እባክዎ የምርት ስም እና ከ0 በላይ ብዛት ያስገቡ። (Enter a product name and a quantity above 0.)";
+        $_SESSION['message_type'] = "danger";
+        header("Location: seller_receive_stock.php");
+        exit();
+    }
     
     // Auto-calculate piece buy price vs carton buy price
     if ($carton_buy_price > 0 && $buy_money <= 0 && $pieces_per_carton > 0) {
@@ -386,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
     }
     
     if ($source == 'other' && !empty($_POST['custom_source'])) {
-        $source = mysqli_real_escape_string($conn, $_POST['custom_source']);
+        $source = trim($_POST['custom_source']);
     }
     
     $now = new DateTime('now', new DateTimeZone('Africa/Addis_Ababa'));
@@ -396,9 +405,18 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
     $ethiopian_date_info = gregorian_to_ethiopian($eth_year, $eth_month, $eth_day);
     $ethiopian_date = $ethiopian_date_info['full_date'];
     
-    $inventory_success = false;
-    
-    if ($inventory_exists) {
+    // Inventory + product + stock log are ONE movement: write them in a
+    // single transaction so a failure halfway cannot leave stock added
+    // without its log row (or a product without stock).
+    if (!$inventory_exists) {
+        $_SESSION['message'] = "❌ የክምችት ሰንጠረዥ አልተገኘም — ምርት አልተመዘገበም። (Inventory table missing — nothing was recorded.)";
+        $_SESSION['message_type'] = "danger";
+        header("Location: seller_receive_stock.php");
+        exit();
+    }
+
+    mysqli_begin_transaction($conn);
+    try {
         $stmt_check = mysqli_prepare($conn, "SELECT id FROM seller_inventory WHERE item_name = ? AND branch_id = ? LIMIT 1");
         mysqli_stmt_bind_param($stmt_check, 'si', $item_name, $branch_id);
         mysqli_stmt_execute($stmt_check);
@@ -408,27 +426,33 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
 
         if ($existing_row) {
             $existing_id = (int)$existing_row['id'];
-            $upd_stmt = mysqli_prepare($conn, "UPDATE seller_inventory 
-                SET current_stock = current_stock + ?, 
-                    unit = ?, 
+            $upd_stmt = mysqli_prepare($conn, "UPDATE seller_inventory
+                SET current_stock = current_stock + ?,
+                    unit = ?,
                     buy_money = IF(? > 0, ?, buy_money),
                     price = IF(? > 0, ?, price),
                     wholesale_price = IF(? > 0, ?, wholesale_price),
                     pieces_per_carton = IF(? > 1, ?, pieces_per_carton),
                     package_type = ?,
-                    last_updated = NOW() 
+                    last_updated = NOW()
                 WHERE id = ? LIMIT 1");
-            mysqli_stmt_bind_param($upd_stmt, 'dsddddddsdi', 
+            mysqli_stmt_bind_param($upd_stmt, 'dsddddddsdi',
                 $total_pieces, $unit, $buy_money, $buy_money, $retail_price, $retail_price, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $package_type, $existing_id);
-            $inventory_success = mysqli_stmt_execute($upd_stmt);
+            if (!mysqli_stmt_execute($upd_stmt)) {
+                mysqli_stmt_close($upd_stmt);
+                throw new Exception('Failed to update inventory.');
+            }
             mysqli_stmt_close($upd_stmt);
         } else {
-            $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory 
-                (seller_id, item_name, current_stock, unit, buy_money, price, wholesale_price, pieces_per_carton, package_type, last_updated, branch_id) 
+            $ins_stmt = mysqli_prepare($conn, "INSERT INTO seller_inventory
+                (seller_id, item_name, current_stock, unit, buy_money, price, wholesale_price, pieces_per_carton, package_type, last_updated, branch_id)
                 VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)");
-            mysqli_stmt_bind_param($ins_stmt, 'sdsddddsi', 
+            mysqli_stmt_bind_param($ins_stmt, 'sdsddddsi',
                 $item_name, $total_pieces, $unit, $buy_money, $retail_price, $wholesale_price, $pieces_per_carton, $package_type, $branch_id);
-            $inventory_success = mysqli_stmt_execute($ins_stmt);
+            if (!mysqli_stmt_execute($ins_stmt)) {
+                mysqli_stmt_close($ins_stmt);
+                throw new Exception('Failed to create inventory row.');
+            }
             mysqli_stmt_close($ins_stmt);
         }
 
@@ -437,9 +461,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
         mysqli_stmt_bind_param($prod_check, 'si', $item_name, $branch_id);
         mysqli_stmt_execute($prod_check);
         $prod_res = mysqli_stmt_get_result($prod_check);
-        if ($prow = mysqli_fetch_assoc($prod_res)) {
+        $prow = $prod_res ? mysqli_fetch_assoc($prod_res) : null;
+        mysqli_stmt_close($prod_check);
+        if ($prow) {
             $pid = (int)$prow['id'];
-            $p_upd = mysqli_prepare($conn, "UPDATE products 
+            $p_upd = mysqli_prepare($conn, "UPDATE products
                 SET unit_price = IF(? > 0, ?, unit_price),
                     buy_price = IF(? > 0, ?, buy_price),
                     wholesale_price = IF(? > 0, ?, wholesale_price),
@@ -448,46 +474,60 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
                     last_edited_by = ?,
                     last_edited_at = NOW()
                 WHERE id = ?");
-            mysqli_stmt_bind_param($p_upd, 'ddddddssi', 
+            mysqli_stmt_bind_param($p_upd, 'ddddddssi',
                 $retail_price, $retail_price, $buy_money, $buy_money, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $unit, $user_name, $pid);
-            mysqli_stmt_execute($p_upd);
+            if (!mysqli_stmt_execute($p_upd)) {
+                mysqli_stmt_close($p_upd);
+                throw new Exception('Failed to update product.');
+            }
             mysqli_stmt_close($p_upd);
         } else {
-            $p_ins = mysqli_prepare($conn, "INSERT INTO products 
+            if ($retail_price <= 0) {
+                throw new Exception("አዲስ ምርት ነው — መጀመሪያ የመሸጫ ዋጋ ያስገቡ። (New product: enter the selling price first.)");
+            }
+            $p_ins = mysqli_prepare($conn, "INSERT INTO products
                 (name, unit_price, buy_price, wholesale_price, pieces_per_carton, unit, is_active, branch_id, created_at, last_edited_by)
                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, NOW(), ?)");
-            mysqli_stmt_bind_param($p_ins, 'sddddsis', 
+            mysqli_stmt_bind_param($p_ins, 'sddddsis',
                 $item_name, $retail_price, $buy_money, $wholesale_price, $pieces_per_carton, $unit, $branch_id, $user_name);
-            mysqli_stmt_execute($p_ins);
+            if (!mysqli_stmt_execute($p_ins)) {
+                mysqli_stmt_close($p_ins);
+                throw new Exception('Failed to create product.');
+            }
             mysqli_stmt_close($p_ins);
         }
-        mysqli_stmt_close($prod_check);
-    }
-    
-    if ($stock_logs_exists && $inventory_success) {
-        $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs 
-            (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, ethiopian_date, notes, branch_id, buy_money, pieces_per_carton, carton_qty, total_cost) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?)");
-        mysqli_stmt_bind_param($log_stmt, 'issdsssssidddd', 
-            $target_seller_id, $target_seller_name, $item_name, $total_pieces, $unit, $source, $user_name, $ethiopian_date, $notes, $branch_id, $buy_money, $pieces_per_carton, $carton_qty, $total_cost);
-        $log_success = mysqli_stmt_execute($log_stmt);
-        mysqli_stmt_close($log_stmt);
-        
-        if ($log_success) {
-            $summary_info = ($unit === 'carton') 
-                ? "{$quantity} ካርቶን ({$total_pieces} ፍሬ) በ " . number_format($total_cost, 2) . " ETB" 
-                : "{$quantity} {$unit} በ " . number_format($total_cost, 2) . " ETB";
+
+        if ($stock_logs_exists) {
+            $log_stmt = mysqli_prepare($conn, "INSERT INTO stock_logs
+                (seller_id, seller_name, item_name, quantity, unit, source, added_by, date_added, ethiopian_date, notes, branch_id, buy_money, pieces_per_carton, carton_qty, total_cost)
+                VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($log_stmt, 'issdsssssidddd',
+                $target_seller_id, $target_seller_name, $item_name, $total_pieces, $unit, $source, $user_name, $ethiopian_date, $notes, $branch_id, $buy_money, $pieces_per_carton, $carton_qty, $total_cost);
+            if (!mysqli_stmt_execute($log_stmt)) {
+                mysqli_stmt_close($log_stmt);
+                throw new Exception('Failed to log the stock movement.');
+            }
+            mysqli_stmt_close($log_stmt);
+        }
+
+        mysqli_commit($conn);
+
+        $summary_info = ($unit === 'carton')
+            ? "{$quantity} ካርቶን ({$total_pieces} ፍሬ) በ " . number_format($total_cost, 2) . " ETB"
+            : "{$quantity} {$unit} በ " . number_format($total_cost, 2) . " ETB";
+        if ($stock_logs_exists) {
             $_SESSION['message'] = "✅ ምርት በተሳካ ሁኔታ ተመዝግቧል! ({$summary_info})";
             $_SESSION['message_type'] = "success";
         } else {
-            $_SESSION['message'] = "❌ ምርት በመመዝገብ ላይ ስህተት: " . mysqli_error($conn);
-            $_SESSION['message_type'] = "danger";
+            $_SESSION['message'] = "⚠️ ምርት ተመዝግቧል ነገር ግን የምዝገባ ሰንጠረዥ አልተገኘም። ({$summary_info})";
+            $_SESSION['message_type'] = "warning";
         }
-    } elseif (!$stock_logs_exists) {
-        $_SESSION['message'] = "⚠️ ምርት ተመዝግቧል ነገር ግን የምዝገባ ሰንጠረዥ አልተገኘም።";
-        $_SESSION['message_type'] = "warning";
+    } catch (Exception $e) {
+        mysqli_rollback($conn);
+        $_SESSION['message'] = "❌ ምርት በመመዝገብ ላይ ስህተት: " . $e->getMessage();
+        $_SESSION['message_type'] = "danger";
     }
-    
+
     header("Location: seller_receive_stock.php");
     exit();
 }

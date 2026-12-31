@@ -62,7 +62,7 @@ $ip_address          = $_SERVER['REMOTE_ADDR'] ?? null;
  *
  * Returns a human-readable summary string for the audit log.
  */
-function adjustSellerInventory($conn, $item_name, $branch_id, $delta, $context_hint = '') {
+function adjustSellerInventory($conn, $item_name, $branch_id, $delta, $context_hint = '', $log_compensation = null) {
     $item_name = trim($item_name);
     $delta = round(floatval($delta), 2);
     if ($item_name === '' || intval($branch_id) <= 0) {
@@ -102,6 +102,25 @@ function adjustSellerInventory($conn, $item_name, $branch_id, $delta, $context_h
         mysqli_stmt_execute($upd);
         mysqli_stmt_close($upd);
 
+        // When the deleted record is a SALE, its negative stock_logs row
+        // stays in the ledger, so the restore needs a compensating positive
+        // row or report closing stock understates the shelf. (Deleting a
+        // stock_log row itself needs no compensation: removing the row is
+        // the compensation.)
+        if ($log_compensation !== null) {
+            $log = mysqli_prepare($conn,
+                "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes)
+                 VALUES (?, ?, ?, ?, ?, 'pcs', 'delete_reversal', ?, NOW(), ?)");
+            mysqli_stmt_bind_param($log, "iissdss",
+                $log_compensation['user_id'], $branch_id, $log_compensation['user_name'],
+                $item_name, $delta, $log_compensation['user_name'], $log_compensation['notes']);
+            if (!mysqli_stmt_execute($log)) {
+                mysqli_stmt_close($log);
+                throw new Exception('Failed to log the stock reversal.');
+            }
+            mysqli_stmt_close($log);
+        }
+
         return "{$item_name} (branch {$branch_id}): {$old_stock} -> {$new_stock}";
     }
 
@@ -113,6 +132,19 @@ function adjustSellerInventory($conn, $item_name, $branch_id, $delta, $context_h
         mysqli_stmt_bind_param($ins, "isd", $branch_id, $item_name, $delta);
         mysqli_stmt_execute($ins);
         mysqli_stmt_close($ins);
+        if ($log_compensation !== null) {
+            $log = mysqli_prepare($conn,
+                "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes)
+                 VALUES (?, ?, ?, ?, ?, 'pcs', 'delete_reversal', ?, NOW(), ?)");
+            mysqli_stmt_bind_param($log, "iissdss",
+                $log_compensation['user_id'], $branch_id, $log_compensation['user_name'],
+                $item_name, $delta, $log_compensation['user_name'], $log_compensation['notes']);
+            if (!mysqli_stmt_execute($log)) {
+                mysqli_stmt_close($log);
+                throw new Exception('Failed to log the stock reversal.');
+            }
+            mysqli_stmt_close($log);
+        }
         return "{$item_name} (branch {$branch_id}): no existing inventory row, created new row with {$delta}";
     }
 
@@ -165,7 +197,11 @@ try {
                 $restore_qty = (floatval($item['pieces_count'] ?? 0) > 0)
                     ? floatval($item['pieces_count'])
                     : floatval($item['quantity']);
-                $summary_lines[] = adjustSellerInventory($conn, $item['product_name'], $branch_id, +$restore_qty);
+                $summary_lines[] = adjustSellerInventory($conn, $item['product_name'], $branch_id, +$restore_qty, '', [
+                    'user_id' => $deleted_by_user_id,
+                    'user_name' => $deleted_by_name,
+                    'notes' => 'Sale #' . $id . ' deleted — stock restored',
+                ]);
             }
 
             $del = mysqli_prepare($conn, "DELETE FROM transaction_items WHERE transaction_id = ?");

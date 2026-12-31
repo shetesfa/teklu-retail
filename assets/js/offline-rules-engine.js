@@ -1,5 +1,5 @@
 /**
- * ALELTU POS — Deterministic Offline Rules Engine
+ * TEKLU RETAIL — Deterministic Offline Rules Engine
  * Enforces Offline Quantity Limits & Precedence Rules
  * Precedence Order:
  * 1. Holiday / Date / Time Rules

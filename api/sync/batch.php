@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU POS — Server Batch Synchronization & Idempotency Engine (Hardened)
+ * TEKLU RETAIL — Server Batch Synchronization & Idempotency Engine (Hardened)
  * Processes offline event batches with auth, rate limiting, and audit logging.
  */
 session_start();

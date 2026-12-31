@@ -87,6 +87,19 @@ try {
         }
         mysqli_stmt_close($update_stmt);
 
+        // Keep the stock_logs ledger complete (every movement logged).
+        $neg_qty = -1 * $quantity_sold;
+        $seller_name = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
+        $log_stmt = mysqli_prepare($conn,
+            "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes)
+             VALUES (?, ?, ?, ?, ?, 'pcs', 'sale', ?, NOW(), 'Batch stock update')");
+        mysqli_stmt_bind_param($log_stmt, 'iissds', $user_id, $branch_id, $seller_name, $item_name, $neg_qty, $seller_name);
+        if (!mysqli_stmt_execute($log_stmt)) {
+            mysqli_stmt_close($log_stmt);
+            throw new Exception("Failed to log stock movement for $item_name.");
+        }
+        mysqli_stmt_close($log_stmt);
+
         $updated[] = ['item_name' => $item_name, 'new_stock' => max(0, $current_stock - $quantity_sold)];
     }
 

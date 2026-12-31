@@ -702,7 +702,7 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
                 <div class="export-logo-preview">
                     <img src="image/photo_2026-01-12_07-44-10.jpg" alt="Logo" id="previewLogo" 
                          onerror="this.src='image/icon.png'; this.onerror=null;">
-                    <span>አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</span>
+                    <span>ተክሉ ሪቴል</span>
                 </div>
                 
                 <div class="export-date-section">

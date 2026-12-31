@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU — Offline Token Issuer
+ * TEKLU RETAIL — Offline Token Issuer
  * POST /api/auth/issue-offline-token.php
  *
  * Called at login time when online. Issues a 30-day offline token

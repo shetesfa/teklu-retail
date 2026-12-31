@@ -1,12 +1,12 @@
 <?php
 /**
- * ALELTU — API Auth Middleware
+ * TEKLU RETAIL — API Auth Middleware
  * Include this at the top of every /api/ endpoint.
  * Validates device_uuid + session OR offline token.
  */
 declare(strict_types=1);
 
-if (!defined('ALELTU_CONFIG_LOADED')) {
+if (!defined('TEKLU_CONFIG_LOADED')) {
     require_once dirname(__DIR__, 2) . '/config.php';
 }
 

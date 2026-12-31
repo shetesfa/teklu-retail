@@ -1,5 +1,5 @@
 /**
- * ALELTU POS — Background Sync Engine v2.0
+ * TEKLU RETAIL — Background Sync Engine v2.0
  * Incremental sync with version cursors, startup recovery, offline token auth.
  */
 
@@ -12,8 +12,8 @@ class SyncEngine {
         this.BATCH_API     = 'api/sync/batch.php';
         this.SNAPSHOT_API  = 'api/sync/inventory-snapshot.php';
         this.TOKEN_API     = 'api/auth/issue-offline-token.php';
-        this.VERSION_KEY   = 'aleltu_inventory_version';
-        this.TOKEN_KEY     = 'aleltu_offline_token';
+        this.VERSION_KEY   = 'teklu_inventory_version';
+        this.TOKEN_KEY     = 'teklu_offline_token';
         this.init();
     }
 
@@ -35,8 +35,8 @@ class SyncEngine {
     /** On page load, check for unsent sales and re-queue them. */
     async _startupRecovery() {
         try {
-            if (!window.aleltuDB) return;
-            const stats = await window.aleltuDB.getSyncStats();
+            if (!window.tekluDB) return;
+            const stats = await window.tekluDB.getSyncStats();
             if (stats.pending > 0) {
                 console.log(`[Sync] Startup recovery: ${stats.pending} unsent events found. Queuing sync…`);
                 setTimeout(() => this.triggerSync(), 2000);
@@ -47,8 +47,8 @@ class SyncEngine {
     onStatusChange(cb) { this.listeners.push(cb); }
 
     async notifyStatusChange() {
-        if (!window.aleltuDB) return;
-        const stats = await window.aleltuDB.getSyncStats();
+        if (!window.tekluDB) return;
+        const stats = await window.tekluDB.getSyncStats();
         this.listeners.forEach(cb => cb({
             isOnline: navigator.onLine,
             isSyncing: this.isSyncing,
@@ -124,7 +124,7 @@ class SyncEngine {
                         await window.outboxManager.recordSyncSuccess(res.event_uuid,
                             res.event_type === 'SALE_CANCELLED' ? null : res.sale_uuid);
                     } else if (res.status === 'CONFLICT') {
-                        await window.aleltuDB.markEventFailed(res.event_uuid, 'CONFLICT', res.message || 'Conflict');
+                        await window.tekluDB.markEventFailed(res.event_uuid, 'CONFLICT', res.message || 'Conflict');
                     } else {
                         await window.outboxManager.recordSyncFailure(res.event_uuid, res.code || 'SYNC_ERROR', res.message || 'Unknown error');
                     }
@@ -141,7 +141,7 @@ class SyncEngine {
 
     /** Incremental inventory refresh using version cursors */
     async refreshInventorySnapshot() {
-        if (!navigator.onLine || !window.aleltuDB) return;
+        if (!navigator.onLine || !window.tekluDB) return;
         try {
             const lastVersion = parseInt(localStorage.getItem(this.VERSION_KEY) || '0', 10);
             const res = await fetch(`${this.SNAPSHOT_API}?since_version=${lastVersion}`, {
@@ -158,9 +158,9 @@ class SyncEngine {
                 console.log('[Sync] Inventory up to date at v' + data.server_version); return;
             }
 
-            if (data.products && data.products.length > 0) await window.aleltuDB.syncProducts(data.products);
-            if (data.inventory && data.inventory.length > 0) await window.aleltuDB.syncSellerInventory(data.inventory);
-            if (data.offline_rules && data.offline_rules.length > 0) await window.aleltuDB.syncOfflineRules(data.offline_rules);
+            if (data.products && data.products.length > 0) await window.tekluDB.syncProducts(data.products);
+            if (data.inventory && data.inventory.length > 0) await window.tekluDB.syncSellerInventory(data.inventory);
+            if (data.offline_rules && data.offline_rules.length > 0) await window.tekluDB.syncOfflineRules(data.offline_rules);
 
             localStorage.setItem(this.VERSION_KEY, String(data.server_version));
             console.log(`[Sync] Inventory updated to v${data.server_version}. Products: ${data.products.length}, Inventory: ${data.inventory.length}`);

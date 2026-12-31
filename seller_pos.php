@@ -206,6 +206,29 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
                     }
                     mysqli_stmt_close($update_inventory);
 
+                    // A rename must follow the product's history, or reports
+                    // split it into two products (old name in stock_logs /
+                    // transaction_items, new name everywhere else).
+                    if ($new_name !== $old_data['name']) {
+                        $rename_logs = mysqli_prepare($conn,
+                            "UPDATE stock_logs SET item_name = ? WHERE item_name = ? AND branch_id = ?");
+                        mysqli_stmt_bind_param($rename_logs, 'ssi', $new_name, $old_data['name'], $branch_id);
+                        if (!mysqli_stmt_execute($rename_logs)) {
+                            mysqli_stmt_close($rename_logs);
+                            throw new Exception("Failed to rename stock history.");
+                        }
+                        mysqli_stmt_close($rename_logs);
+
+                        $rename_items = mysqli_prepare($conn,
+                            "UPDATE transaction_items SET product_name = ? WHERE product_id = ?");
+                        mysqli_stmt_bind_param($rename_items, 'si', $new_name, $product_id);
+                        if (!mysqli_stmt_execute($rename_items)) {
+                            mysqli_stmt_close($rename_items);
+                            throw new Exception("Failed to rename sale history.");
+                        }
+                        mysqli_stmt_close($rename_items);
+                    }
+
                     $history_query = mysqli_prepare($conn, "INSERT INTO item_edit_history (product_id, old_name, new_name, old_price, new_price, edited_by, branch_id, edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
                     mysqli_stmt_bind_param($history_query, 'issddsi', $product_id, $old_data['name'], $new_name, $old_data['unit_price'], $new_price, $current_user, $branch_id);
                     if (!mysqli_stmt_execute($history_query)) {
@@ -282,7 +305,7 @@ if (isset($_SESSION['error'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <link rel="icon" type="image/jpg" href="image/icon.png">
     <link rel="manifest" href="manifest.json">
-    <title>አሌልቱ ጅምላ እና ችርቻሮ መሸጫ - <?php echo htmlspecialchars($branch_name); ?></title>
+    <title>ተክሉ ሪቴል - <?php echo htmlspecialchars($branch_name); ?></title>
     <!-- Font Awesome: preload so it doesn't block page render -->
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
@@ -2076,7 +2099,7 @@ if (isset($_SESSION['error'])) {
         // One ID is shared by the direct request and any offline retry. If the
         // server commits just before a connection drops, the later sync becomes
         // an idempotent acknowledgement instead of a second sale.
-        let saleUUID = (window.aleltuDB ? window.aleltuDB.generateUUID() :
+        let saleUUID = (window.tekluDB ? window.tekluDB.generateUUID() :
             (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now())));
 
         // 1. Direct Online Save to Server Database
@@ -2090,7 +2113,7 @@ if (isset($_SESSION['error'])) {
             formData.append('sale_uuid', saleUUID);
 
             try {
-                // Relative URL so it functions seamlessly on both local XAMPP (/aleltu/) and live servers (Render/InfinityFree root)
+                // Relative URL so it functions seamlessly on both local XAMPP (/teklu-retail/) and live servers (Render/InfinityFree root)
                 const res = await fetch('save_transaction.php', {
                     method: 'POST',
                     credentials: 'same-origin',
@@ -2114,9 +2137,9 @@ if (isset($_SESSION['error'])) {
                     // already-saved online sale in the offline outbox. Previously
                     // performLocalSale always created a PENDING sync event here,
                     // causing duplicate sales and a permanently pending badge.
-                    if (window.aleltuDB) {
+                    if (window.tekluDB) {
                         try {
-                            await window.aleltuDB.applyOnlineInventoryDelta(items);
+                            await window.tekluDB.applyOnlineInventoryDelta(items);
                         } catch(e) { /* non-fatal local cache */ }
                     }
 
@@ -2170,8 +2193,8 @@ if (isset($_SESSION['error'])) {
         };
 
         // Write to local IndexedDB
-        if (window.aleltuDB) {
-            await window.aleltuDB.performLocalSale(salePayload);
+        if (window.tekluDB) {
+            await window.tekluDB.performLocalSale(salePayload);
         }
 
         // Deduct local product stock immediately
@@ -2482,7 +2505,7 @@ if (isset($_SESSION['error'])) {
     });
     </script>
 
-    <!-- ALELTU OFFLINE-FIRST JS ENGINES -->
+    <!-- TEKLU RETAIL OFFLINE-FIRST JS ENGINES -->
     <script src="assets/js/indexeddb-manager.js"></script>
     <script src="assets/js/offline-rules-engine.js"></script>
     <script src="assets/js/outbox-manager.js"></script>
@@ -2739,7 +2762,7 @@ if (isset($_SESSION['error'])) {
         const statsEl = document.getElementById('ospStats');
         if (!listEl || !statsEl) return;
 
-        if (!window.aleltuDB) {
+        if (!window.tekluDB) {
             listEl.innerHTML = '<div class="osp-empty"><div class="osp-empty-icon">⚙️</div>ኦፍላይን ዳታቤዝ ዝግጁ አይደለም (Offline engine not ready).</div>';
             return;
         }
@@ -2748,8 +2771,8 @@ if (isset($_SESSION['error'])) {
 
         let allSales = [];
         try {
-            await window.aleltuDB.ensureReady();
-            allSales = await window.aleltuDB.getAllSalesWithItems();
+            await window.tekluDB.ensureReady();
+            allSales = await window.tekluDB.getAllSalesWithItems();
         } catch(e) {
             console.error('[POS] Error loading offline sales:', e);
             allSales = [];
@@ -2849,7 +2872,7 @@ if (isset($_SESSION['error'])) {
         if (reason === null) return;
         if (!reason.trim()) { showToast('የመሰረዝ ምክንያት ማስገባት ግዴታ ነው (Cancellation reason is required).', 'error'); return; }
         try {
-            await window.aleltuDB.cancelQueuedSaleSafely(saleUUID, reason.trim());
+            await window.tekluDB.cancelQueuedSaleSafely(saleUUID, reason.trim());
             showToast('ኦፍላይን ሽያጩ ተሰርዟል! ሪፖርቱ ኢንተርኔት ሲኖር ወደ ሰርቨር ይላካል። (Offline sale cancelled.)', 'success');
             await refreshOfflinePopup();
             refreshProductsList();
@@ -3075,7 +3098,7 @@ if (isset($_SESSION['error'])) {
             .then(r => r.json())
             .then(d => {
                 if (d && d.success) {
-                    localStorage.setItem('aleltu_offline_token', JSON.stringify({
+                    localStorage.setItem('teklu_offline_token', JSON.stringify({
                         token: d.token, expires_at: d.expires_at
                     }));
                     console.log('[POS] Offline token issued, expires:', d.expires_at);
@@ -3086,7 +3109,7 @@ if (isset($_SESSION['error'])) {
 
         // Step 3: Fetch offline rules
         const rulesHeaders = {};
-        const savedToken = localStorage.getItem('aleltu_offline_token');
+        const savedToken = localStorage.getItem('teklu_offline_token');
         if (savedToken) {
             try {
                 const t = JSON.parse(savedToken);

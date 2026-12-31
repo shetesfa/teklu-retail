@@ -1,12 +1,12 @@
 /**
- * ALELTU POS — Device Identity Manager
+ * TEKLU RETAIL — Device Identity Manager
  * Ensures permanent device identity and authorization checks.
  */
 
 class DeviceManager {
     constructor() {
-        this.deviceUUIDKey = 'aleltu_device_uuid';
-        this.deviceNameKey = 'aleltu_device_name';
+        this.deviceUUIDKey = 'teklu_device_uuid';
+        this.deviceNameKey = 'teklu_device_name';
         this.deviceUUID = this.initDeviceUUID();
     }
 

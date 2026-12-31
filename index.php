@@ -166,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="theme-color" content="#2c3e50">
     <link rel="icon" type="image/jpg" href="image/icon.png">
-    <title>አሌልቱ ጅምላ እና ችርቻሮ መሸጫ - Login</title>
+    <title>ተክሉ ሪቴል - Login</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -406,7 +406,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
                 <div class="logo-container">
                     <img src="image/icon.png" alt="Logo">
                 </div>
-                <h1>አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</h1>
+                <h1>ተክሉ ሪቴል</h1>
                 <p>የሽያጭ ሲስተም መግቢያ</p>
             </div>
             
@@ -436,7 +436,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && empty($error)) {
                     </form>
                 </div>
                 
-                <div class="footer">© 2018 አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
+                <div class="footer">© 2018 ተክሉ ሪቴል</div>
             </div>
         </div>
     </div>

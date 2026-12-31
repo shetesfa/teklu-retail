@@ -1,6 +1,6 @@
 <?php
 /**
- * manage_users.php - Premium Mobile-First User Management for Aleltu POS
+ * manage_users.php - Premium Mobile-First User Management for Teklu Retail
  */
 if (session_status() === PHP_SESSION_NONE) {
     session_start();

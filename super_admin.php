@@ -152,19 +152,27 @@ if($users_table_exists) {
     $activity_result = mysqli_query($conn, "SELECT id, username, role, created_at FROM users WHERE id NOT IN (" . implode(',', $excluded_user_ids) . ")" . $branch_filter . " ORDER BY created_at DESC LIMIT 8");
 }
 
-// Daily sales chart data
-$daily_labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-$daily_totals = [0, 0, 0, 0, 0, 0, 0];
+// Daily sales chart data — the last 7 days including today, one bar per
+// actual date. (The old query used an 8-day window grouped by weekday name,
+// so last week's same weekday merged into this week's bar.)
+$daily_labels = [];
+$daily_totals = [];
+$day_index = [];
+for ($i = 6; $i >= 0; $i--) {
+    $d = date('Y-m-d', strtotime("-$i days"));
+    $day_index[$d] = count($daily_labels);
+    $daily_labels[] = date('D', strtotime($d));
+    $daily_totals[] = 0;
+}
 if($transactions_table_exists) {
     $chart_branch_filter = '';
     if ($current_branch_id !== 'all') {
         $chart_branch_filter = " AND branch_id = " . intval($current_branch_id);
     }
-    $r = mysqli_query($conn, "SELECT DAYNAME(transaction_date) as d, SUM(total_amount) as t FROM transactions WHERE transaction_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)" . $chart_branch_filter . " GROUP BY DAYNAME(transaction_date) ORDER BY FIELD(d, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')");
+    $r = mysqli_query($conn, "SELECT DATE(transaction_date) as d, SUM(total_amount) as t FROM transactions WHERE transaction_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)" . $chart_branch_filter . " GROUP BY DATE(transaction_date)");
     if ($r) {
-        $map = ['Monday' => 0, 'Tuesday' => 1, 'Wednesday' => 2, 'Thursday' => 3, 'Friday' => 4, 'Saturday' => 5, 'Sunday' => 6];
         while($row = mysqli_fetch_assoc($r)) {
-            if(isset($map[$row['d']])) $daily_totals[$map[$row['d']]] = floatval($row['t']);
+            if(isset($day_index[$row['d']])) $daily_totals[$day_index[$row['d']]] = floatval($row['t']);
         }
     }
 }
@@ -175,7 +183,7 @@ if($transactions_table_exists) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
-    <title>ሱፐር አድሚን ዳሽቦርድ - አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</title>
+    <title>ሱፐር አድሚን ዳሽቦርድ - ተክሉ ሪቴል</title>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

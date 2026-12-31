@@ -1,4 +1,4 @@
-# Teklu Retail (Aleltu POS) — Docker image for Render (free tier)
+# Teklu Retail — Docker image for Render (free tier)
 # PHP + Apache, MySQL via mysqli/PDO. No secrets in this file: all
 # database credentials come from environment variables at runtime
 # (see config.php — DB_HOST, DB_USER, DB_PASS, DB_NAME).

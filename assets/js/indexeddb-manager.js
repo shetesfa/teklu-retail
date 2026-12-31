@@ -1,10 +1,10 @@
 /**
- * ALELTU POS — IndexedDB Manager & Local Transaction Engine
+ * TEKLU RETAIL — IndexedDB Manager & Local Transaction Engine
  * Version: 1.0.0
  * Enterprise Offline-First Business Data Storage
  */
 
-const DB_NAME = 'AleltuDB';
+const DB_NAME = 'TekluRetailDB';
 const DB_VERSION = 2;
 
 class IndexedDBManager {
@@ -766,4 +766,4 @@ class IndexedDBManager {
 }
 
 // Global Singleton Instance
-window.aleltuDB = new IndexedDBManager();
+window.tekluDB = new IndexedDBManager();

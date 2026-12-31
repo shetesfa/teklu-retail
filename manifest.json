@@ -1,7 +1,7 @@
 {
-  "name": "አሌልቱ POS — Offline Business System",
-  "short_name": "Aleltu POS",
-  "description": "Aleltu Business POS with Offline-First Inventory Management",
+  "name": "ተክሉ ሪቴል POS — Offline Business System",
+  "short_name": "Teklu Retail",
+  "description": "Teklu Retail POS with Offline-First Inventory Management",
   "start_url": "seller_pos.php",
   "scope": "./",
   "display": "standalone",

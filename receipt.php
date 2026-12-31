@@ -145,7 +145,7 @@ mysqli_close($conn);
 <body>
     <div class="receipt-container">
         <div class="receipt-header">
-            <div class="title">አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
+            <div class="title">ተክሉ ሪቴል</div>
             <div class="subtitle">ጅምላ እና ችርቻሮ ንግድ</div>
             <div class="address">Addis Ababa, Ethiopia</div>
             <div class="address">Phone: +251 996089048</div>

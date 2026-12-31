@@ -1,5 +1,5 @@
 ﻿/**
- * ALELTU POS — Offline UX v2.0
+ * TEKLU RETAIL — Offline UX v2.0
  * Full-screen animated offline banner + queue counter + sync toast.
  * Works with the new WiFi signal widget in seller_pos.php.
  */
@@ -9,7 +9,7 @@
     // ── 1. CSS ────────────────────────────────────────────────────────────────
     const style = document.createElement('style');
     style.textContent = `
-        #aleltu-offline-banner {
+        #teklu-offline-banner {
             position: fixed; top: 0; left: 0; right: 0; z-index: 99999;
             background: linear-gradient(135deg,#1a0505 0%,#2d0f0f 50%,#180a30 100%);
             border-bottom: 3px solid #ef4444;
@@ -22,7 +22,7 @@
             padding: 5px 12px; gap: 8px; flex-wrap: nowrap;
             font-family: 'Segoe UI',Tahoma,sans-serif;
         }
-        #aleltu-offline-banner.aob-visible { transform: translateY(0); visibility: visible; transition: transform .42s cubic-bezier(.34,1.56,.64,1), visibility 0s; }
+        #teklu-offline-banner.aob-visible { transform: translateY(0); visibility: visible; transition: transform .42s cubic-bezier(.34,1.56,.64,1), visibility 0s; }
 
         /* ── pulsing WiFi-off icon ── */
         .aob-wifi-wrap { position:relative; width:30px; height:30px; flex-shrink:0; }
@@ -112,7 +112,7 @@
 
     // ── 2. Banner HTML ────────────────────────────────────────────────────────
     const banner = document.createElement('div');
-    banner.id = 'aleltu-offline-banner';
+    banner.id = 'teklu-offline-banner';
     banner.setAttribute('role','alert'); banner.setAttribute('aria-live','polite');
     banner.innerHTML = `
         <div class="aob-wifi-wrap" aria-hidden="true">
@@ -237,8 +237,8 @@
             window.syncEngine.onStatusChange(onStatus);
             (async () => {
                 try {
-                    if (window.aleltuDB) {
-                        const st = await window.aleltuDB.getSyncStats();
+                    if (window.tekluDB) {
+                        const st = await window.tekluDB.getSyncStats();
                         onStatus({ isOnline: navigator.onLine, isSyncing: false,
                                    pending: st.pending||0, conflicts: st.conflicts||0 });
                     } else if (!navigator.onLine) {

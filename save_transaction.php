@@ -143,12 +143,18 @@ try {
         if ($sale_type === 'carton') {
             // Price per carton: use wholesale_price if set, otherwise retail_price * pieces_per_carton
             $active_price = ($wholesale_price > 0) ? $wholesale_price : ($retail_price * $pieces_per_carton);
+            if ($active_price <= 0) {
+                throw new Exception("'{$item_name}' has no selling price yet. Set the price first, then sell.");
+            }
             $carton_qty   = $quantity;
             $pieces_count = round($quantity * $pieces_per_carton, 2);
             $subtotal     = round($active_price * $quantity, 2);
             $item_cost    = round($buy_price * $pieces_count, 2);
         } else {
             $active_price = $retail_price;
+            if ($active_price <= 0) {
+                throw new Exception("'{$item_name}' has no selling price yet. Set the price first, then sell.");
+            }
             $carton_qty   = 0.0;
             $pieces_count = $quantity;
             $subtotal     = round($active_price * $quantity, 2);
@@ -207,9 +213,15 @@ try {
     $sale_uuid_or_null = $sale_uuid !== '' ? $sale_uuid : null;
     mysqli_stmt_bind_param($ins_tx, "sisdddssidd",
         $sale_uuid_or_null, $user_id, $seller_name, $total, $paid, $change, $payment_method, $transaction_date, $branch_id, $total_cost, $total_profit);
-    mysqli_stmt_execute($ins_tx);
+    if (!mysqli_stmt_execute($ins_tx)) {
+        mysqli_stmt_close($ins_tx);
+        throw new Exception('Failed to save the sale. Please try again.');
+    }
     mysqli_stmt_close($ins_tx);
     $transaction_id = mysqli_insert_id($conn);
+    if ($transaction_id <= 0) {
+        throw new Exception('Failed to save the sale. Please try again.');
+    }
 
     // Save transaction items and deduct stock
     foreach ($validated_items as $item) {
@@ -230,7 +242,10 @@ try {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         mysqli_stmt_bind_param($ins_item, "iisdddidssdd",
             $transaction_id, $item_id, $item_name, $quantity, $price, $subtotal, $branch_id, $buy_price, $sale_type, $carton_qty, $pieces_count, $item_profit);
-        mysqli_stmt_execute($ins_item);
+        if (!mysqli_stmt_execute($ins_item)) {
+            mysqli_stmt_close($ins_item);
+            throw new Exception('Failed to save a sale item. Please try again.');
+        }
         mysqli_stmt_close($ins_item);
 
         // Deduct pieces_count from inventory
@@ -238,8 +253,30 @@ try {
         $upd = mysqli_prepare($conn,
             "UPDATE seller_inventory SET current_stock = current_stock - ?, last_updated = NOW() WHERE id = ?");
         mysqli_stmt_bind_param($upd, "di", $pieces_count, $stock_row_id);
-        mysqli_stmt_execute($upd);
+        if (!mysqli_stmt_execute($upd) || mysqli_stmt_affected_rows($upd) < 1) {
+            mysqli_stmt_close($upd);
+            throw new Exception('Failed to deduct stock for a sale item.');
+        }
         mysqli_stmt_close($upd);
+
+        // Log the stock movement: stock_logs is the complete ledger (receive
+        // +, sale -, return -, adjust +/-), so reports can rebuild opening /
+        // closing stock from it. Web sales used to skip this row, which made
+        // the advanced report double-count offline sales and miss web ones.
+        $neg_pieces = -1 * $pieces_count;
+        $log_notes = 'Sale #' . $transaction_id . ' (' . $sale_type . ')';
+        $ins_log = mysqli_prepare($conn,
+            "INSERT INTO stock_logs (seller_id, branch_id, seller_name, item_name, quantity, unit, source, added_by, date_added, notes, carton_qty, pieces_per_carton, total_cost)
+             VALUES (?, ?, ?, ?, ?, 'pcs', 'sale', ?, NOW(), ?, ?, ?, ?)");
+        $ppc = ($sale_type === 'carton' && $carton_qty > 0) ? ($pieces_count / $carton_qty) : 1.0;
+        $item_cost = round($buy_price * $pieces_count, 2);
+        mysqli_stmt_bind_param($ins_log, 'iissdssddd',
+            $user_id, $branch_id, $seller_name, $item_name, $neg_pieces, $seller_name, $log_notes, $carton_qty, $ppc, $item_cost);
+        if (!mysqli_stmt_execute($ins_log)) {
+            mysqli_stmt_close($ins_log);
+            throw new Exception('Failed to log the stock movement for a sale item.');
+        }
+        mysqli_stmt_close($ins_log);
     }
 
     mysqli_commit($conn);

@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU — REST API Login Endpoint
+ * TEKLU RETAIL — REST API Login Endpoint
  * POST /api/auth/login.php
  *
  * Input (JSON or POST):

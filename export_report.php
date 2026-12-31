@@ -173,7 +173,7 @@ elseif ($view == 'product_performance') {
     // Get products with sales
     $query = "SELECT 
         p.name as product_name,
-        COALESCE(SUM(ti.quantity), 0) as total_sold,
+        COALESCE(SUM(COALESCE(ti.pieces_count, ti.quantity)), 0) as total_sold,
         COUNT(DISTINCT t.id) as times_sold,
         COALESCE(SUM(ti.subtotal), 0) as total_revenue,
         COALESCE(AVG(ti.unit_price), 0) as avg_price,

@@ -185,7 +185,7 @@ if ($daily_result) {
 $top_products_query = "SELECT 
     COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
     COUNT(DISTINCT t.id) as times_sold,
-    COALESCE(SUM(ti.quantity), 0) as total_quantity,
+    COALESCE(SUM(COALESCE(ti.pieces_count, ti.quantity)), 0) as total_quantity,
     COALESCE(SUM(ti.subtotal), 0) as total_revenue,
     COALESCE(AVG(ti.unit_price), 0) as avg_selling_price,
     GROUP_CONCAT(DISTINCT ti.unit_price ORDER BY ti.unit_price SEPARATOR ', ') as all_prices
@@ -218,7 +218,7 @@ $product_performance_query = "SELECT
     COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
     MAX(si.unit) as unit,
     MAX(si.price) as base_price,
-    COALESCE(SUM(ti.quantity), 0) as total_sold_quantity,
+    COALESCE(SUM(COALESCE(ti.pieces_count, ti.quantity)), 0) as total_sold_quantity,
     COUNT(DISTINCT t.id) as times_sold,
     COALESCE(SUM(ti.subtotal), 0) as total_revenue,
     COALESCE(AVG(ti.unit_price), 0) as avg_selling_price,
@@ -241,7 +241,7 @@ if (!$product_performance_result) {
         COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) AS product_name,
         '' as unit,
         NULL as base_price,
-        COALESCE(SUM(ti.quantity), 0) as total_sold_quantity,
+        COALESCE(SUM(COALESCE(ti.pieces_count, ti.quantity)), 0) as total_sold_quantity,
         COUNT(DISTINCT t.id) as times_sold,
         COALESCE(SUM(ti.subtotal), 0) as total_revenue,
         COALESCE(AVG(ti.unit_price), 0) as avg_selling_price,

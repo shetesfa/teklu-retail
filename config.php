@@ -371,7 +371,7 @@ function renderExcelBannerReal($sheet, $reportTitle, $branchName, $dateRangeText
     // Main Title
     $sheet->mergeCells([1, $row + $bannerRows, $lastCol, $row + $bannerRows]);
     $titleCell = $sheet->getCell([1, $row + $bannerRows]);
-    $titleCell->setValue('አሌልቱ ጅምላ እና ችርቻሮ መሸጫ');
+    $titleCell->setValue('ተክሉ ሪቴል');
     $titleCell->getStyle()->getFont()->setBold(true)->setSize(18)->getColor()->setRGB('FBBF24');
     $titleCell->getStyle()->getFill()->setFillType($Fill::FILL_SOLID)->getStartColor()->setRGB('0F172A');
     $titleCell->getStyle()->getAlignment()->setHorizontal($Alignment::HORIZONTAL_CENTER)->setVertical($Alignment::VERTICAL_CENTER);

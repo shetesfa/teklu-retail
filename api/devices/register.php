@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU POS — Device Registration API
+ * TEKLU RETAIL — Device Registration API
  */
 session_start();
 require_once '../../config.php';

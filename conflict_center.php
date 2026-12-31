@@ -84,7 +84,7 @@ if ($cancel_res) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>አሌልቱ — የተሰረዙ ኦፍላይን ሽያጮች ሪፖርት</title>
+    <title>ተክሉ ሪቴል — የተሰረዙ ኦፍላይን ሽያጮች ሪፖርት</title>
  <style>
         :root {
             --bg: #0f172a;

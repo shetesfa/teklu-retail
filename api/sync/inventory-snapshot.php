@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU — Inventory Snapshot Endpoint (Incremental Sync)
+ * TEKLU RETAIL — Inventory Snapshot Endpoint (Incremental Sync)
  * GET /api/sync/inventory-snapshot.php
  *
  * Returns products + seller_inventory changed AFTER a given version cursor.

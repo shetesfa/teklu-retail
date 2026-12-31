@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU POS — Fetch Active Offline Rules API (Hardened)
+ * TEKLU RETAIL — Fetch Active Offline Rules API (Hardened)
  * GET /api/offline-rules/get.php?branch_id=N
  */
 declare(strict_types=1);

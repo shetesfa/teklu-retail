@@ -1,8 +1,8 @@
 <div align="center">
 
-  <img src="image/photo_2026-01-12_07-44-10.jpg" alt="Aleltu Logo" width="130" style="border-radius: 24px; box-shadow: 0 10px 30px rgba(67, 97, 238, 0.25); margin-bottom: 12px;" />
+  <img src="image/photo_2026-01-12_07-44-10.jpg" alt="Teklu Retail Logo" width="130" style="border-radius: 24px; box-shadow: 0 10px 30px rgba(67, 97, 238, 0.25); margin-bottom: 12px;" />
 
-  # 🛍️ ALELTU POS & INVENTORY CONTROL
+  # 🛍️ TEKLU RETAIL & INVENTORY CONTROL
   ### *Enterprise Multi-Branch Offline-First Point of Sale & Inventory Engine*
 
   <p align="center">
@@ -23,7 +23,7 @@
 
 ## 📖 Overview
 
-**Aleltu POS** is an enterprise-grade, high-performance web and PWA Point of Sale ecosystem designed specifically for multi-branch retail and wholesale operations. Engineered with an **Offline-First** core, it guarantees 100% uninterrupted cashier workflow during network dropouts, synchronizing sales automatically in atomic batches once online.
+**Teklu Retail** is an enterprise-grade, high-performance web and PWA Point of Sale ecosystem designed specifically for multi-branch retail and wholesale operations. Engineered with an **Offline-First** core, it guarantees 100% uninterrupted cashier workflow during network dropouts, synchronizing sales automatically in atomic batches once online.
 
 It features native support for the **Ethiopian Calendar (JDN engine)**, dynamic supplier and stock inflow tracking, 6-digit cryptographic PIN authentication, and styled Excel exports with UTF-8 BOM encoding for clean Amharic spreadsheets.
 
@@ -33,7 +33,7 @@ It features native support for the **Ethiopian Calendar (JDN engine)**, dynamic 
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                            ALELTU POS ECOSYSTEM                             │
+│                            TEKLU RETAIL ECOSYSTEM                             │
 ├──────────────────────┬──────────────────────┬───────────────────────────────┤
 │  📴 Offline Engine    │  📅 Ethiopian Math   │  📦 Dynamic Inventory         │
 │  • PWA Service Worker│  • 13 Months JDN     │  • Real-time stock pools      │
@@ -102,7 +102,7 @@ Copy or move the repository files to your local server document root:
    ```sql
    CREATE DATABASE teklu_retail CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
-3. The live database is `tesfa_aleltu_db` on alwaysdata (`mysql-tesfa.alwaysdata.net`); set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASS` in the environment (see `render.yaml`).
+3. The live database is on alwaysdata (`mysql-tesfa.alwaysdata.net`); set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASS` in the environment (see `render.yaml`).
 
 ### 4. Configure Connection (`config.php`)
 Open `config.php` and verify your local database credentials:
@@ -169,4 +169,4 @@ teklu-retail/
 This software and its source code are **Proprietary & Confidential**.  
 Unauthorized reproduction, distribution, reverse engineering, or commercial deployment without explicit written permission from the copyright owner is strictly prohibited.
 
-© 2026 **Aleltu POS System**. All rights reserved.
+© 2026 **Teklu Retail System**. All rights reserved.

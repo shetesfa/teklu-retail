@@ -808,7 +808,7 @@ foreach ($data as $d) {
 <body>
     <div class="header">
         <h1>
-            <i class="fas fa-table"></i> አሌልቱ - Excel ሰንጠረዥ
+            <i class="fas fa-table"></i> ተክሉ ሪቴል - Excel ሰንጠረዥ
             <span class="branch-badge"><i class="fas fa-store"></i> <?php echo htmlspecialchars($branch_name); ?></span>
             <span class="role-badge"><?php echo ($user_role == 'super_admin') ? 'ሱፐር አድሚን' : 'አድሚን'; ?></span>
         </h1>

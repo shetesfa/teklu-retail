@@ -243,8 +243,12 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
         }
     }
 
-    // ---- Stock registered (stock_logs; positive rows = stock in, negative = returns/adjustments) ----
-    $stock_sql = "SELECT DATE(date_added) d, item_name, SUM(quantity) qty
+    // ---- Stock movements (stock_logs is the complete ledger: receive +,
+    // sale -, return -, adjust +/-). "Stock In" counts only the positive
+    // movements; the net (all movements) drives opening/closing so the
+    // report always matches the real shelf stock. ----
+    $stock_sql = "SELECT DATE(date_added) d, item_name, SUM(quantity) qty,
+                         SUM(CASE WHEN quantity > 0 THEN quantity ELSE 0 END) in_qty
                   FROM stock_logs
                   WHERE branch_id = $current_branch_id
                     AND DATE(date_added) IN ($date_in)
@@ -257,13 +261,13 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
             $d = $row['d'];
             if (!isset($report[$d])) $report[$d] = ['products' => [], 'sale_total' => 0, 'stock' => [], 'stock_total' => 0];
             $report[$d]['stock'][] = $row;
-            $report[$d]['stock_total'] += (float)$row['qty'];
+            $report[$d]['stock_total'] += (float)$row['in_qty'];
 
             $key = $row['item_name'];
-            if (!isset($product_totals[$key])) $product_totals[$key] = ['sold_qty' => 0, 'revenue' => 0, 'stock_qty' => 0, 'tx_count' => 0];
-            $product_totals[$key]['stock_qty'] += (float)$row['qty'];
+            if (!isset($product_totals[$key])) $product_totals[$key] = ['sold_qty' => 0, 'carton_qty' => 0, 'revenue' => 0, 'cost' => 0, 'profit' => 0, 'stock_qty' => 0, 'tx_count' => 0];
+            $product_totals[$key]['stock_qty'] += (float)$row['in_qty'];
 
-            $grand_stock_qty += (float)$row['qty'];
+            $grand_stock_qty += (float)$row['in_qty'];
         }
     }
 
@@ -274,6 +278,10 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     // DAILY INVENTORY FLOW (Opening -> Stock In -> Available -> Sold -> Closing)
     // -----------------------------------------------------------------------
     $min_date = !empty($target_dates) ? min($target_dates) : date('Y-m-d');
+    // Opening balance = every stock movement before the period. Sales are
+    // already negative rows in the ledger, so subtracting prior sales again
+    // (the old formula) double-counted offline sales and drove closing
+    // stock negative.
     $prior_stock = [];
     $prior_stock_sql = "SELECT item_name, SUM(quantity) qty
                         FROM stock_logs
@@ -288,24 +296,8 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
         }
     }
 
-    $prior_sales = [];
-    $prior_sales_sql = "SELECT COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name) product_name, SUM(COALESCE(ti.pieces_count, ti.quantity)) qty
-                        FROM transaction_items ti
-                        JOIN transactions t ON t.id = ti.transaction_id
-                        LEFT JOIN products p ON (ti.product_id = p.id AND p.id > 0)
-                        WHERE t.branch_id = $current_branch_id
-                          AND DATE(t.transaction_date) < '$min_date'
-                          $prod_filter_sql
-                        GROUP BY COALESCE(NULLIF(NULLIF(ti.product_name, '0'), ''), p.name, ti.product_name)";
-    $psar = mysqli_query($conn, $prior_sales_sql);
-    if ($psar) {
-        while ($row = mysqli_fetch_assoc($psar)) {
-            $prior_sales[$row['product_name']] = (float)$row['qty'];
-        }
-    }
-
     $daily_flow = [];
-    $flow_product_names = array_unique(array_merge(array_keys($product_totals), array_keys($prior_stock), array_keys($prior_sales)));
+    $flow_product_names = array_unique(array_merge(array_keys($product_totals), array_keys($prior_stock)));
     if (!empty($selected_product_names)) {
         $flow_product_names = array_intersect($flow_product_names, $selected_product_names);
     }
@@ -313,23 +305,24 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     sort($flow_product_names);
 
     foreach ($flow_product_names as $pname) {
-        $prior_in = (float)($prior_stock[$pname] ?? 0);
-        $prior_out = (float)($prior_sales[$pname] ?? 0);
-        $start_balance = $prior_in - $prior_out;
+        $start_balance = (float)($prior_stock[$pname] ?? 0);
         
         $running_stock = $start_balance;
         $p_in_tot = 0;
         $p_sold_tot = 0;
+        $p_other_tot = 0;
         $p_rev_tot = 0;
         $p_tx_tot = 0;
         $p_days = [];
 
         foreach ($target_dates as $d) {
             $d_stock_in = 0;
+            $d_net = 0;
             if (isset($report[$d]['stock'])) {
                 foreach ($report[$d]['stock'] as $stk) {
                     if ($stk['item_name'] === $pname) {
-                        $d_stock_in += (float)$stk['qty'];
+                        $d_stock_in += (float)$stk['in_qty'];
+                        $d_net += (float)$stk['qty'];
                     }
                 }
             }
@@ -347,13 +340,19 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
                 }
             }
 
+            // Closing comes from the ledger net so it always equals the real
+            // shelf stock. "Other" is everything that is neither stock-in nor
+            // a sale (returns, adjustments, cancel restores), so the visible
+            // columns still add up: Opening + In - Sold + Other = Closing.
+            $d_other = $d_net - $d_stock_in + $d_sold;
             $open = $running_stock;
             $avail = $open + $d_stock_in;
-            $close = $avail - $d_sold;
+            $close = $open + $d_net;
             $running_stock = $close;
 
             $p_in_tot += $d_stock_in;
             $p_sold_tot += $d_sold;
+            $p_other_tot += $d_other;
             $p_rev_tot += $d_rev;
             $p_tx_tot += $d_tx;
 
@@ -363,19 +362,21 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
                 'stock_in' => $d_stock_in,
                 'available' => $avail,
                 'sold' => $d_sold,
+                'other' => $d_other,
                 'closing' => $close,
                 'revenue' => $d_rev,
                 'tx_count' => $d_tx,
-                'has_activity' => ($d_stock_in != 0 || $d_sold != 0)
+                'has_activity' => ($d_stock_in != 0 || $d_sold != 0 || $d_other != 0)
             ];
         }
 
-        if ($p_in_tot != 0 || $p_sold_tot != 0 || $start_balance != 0) {
+        if ($p_in_tot != 0 || $p_sold_tot != 0 || $p_other_tot != 0 || $start_balance != 0) {
             $daily_flow[$pname] = [
                 'start_balance' => $start_balance,
                 'end_balance' => $running_stock,
                 'total_in' => $p_in_tot,
                 'total_sold' => $p_sold_tot,
+                'total_other' => $p_other_tot,
                 'total_rev' => $p_rev_tot,
                 'total_tx' => $p_tx_tot,
                 'days' => $p_days
@@ -472,8 +473,8 @@ if ($export === 'excel' && $has_run) {
         $sheet2 = $spreadsheet->createSheet();
         $sheet2->setTitle('የዕለት ክምችት ፍሰት');
         
-        $colCount2 = 10;
-        $widths2 = [18, 14, 22, 18, 18, 18, 18, 18, 18, 12];
+        $colCount2 = 11;
+        $widths2 = [18, 14, 22, 18, 18, 18, 18, 18, 18, 18, 12];
         foreach ($widths2 as $i => $w) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
             $sheet2->getColumnDimension($colLetter)->setWidth($w);
@@ -481,7 +482,7 @@ if ($export === 'excel' && $has_run) {
 
         $nextRow2 = renderExcelBannerReal($sheet2, 'የዕለት ክምችት እና ሽያጭ ሙሉ ፍሰት (Daily Stock Flow)', $current_branch_name, $dateInfoText, 1, $colCount2);
 
-        $headers2 = ['የኢትዮጵያ ቀን', 'ግሪጎሪያን ቀን', 'ምርት (Product)', 'የትላንት ቀሪ (Opening)', 'የዛሬ ስቶክ ገቢ (Stock In)', 'ጠቅላላ የነበረ (Available)', 'የተሸጠ ብዛት (Sold)', 'የቀኑ ቀሪ (Closing)', 'የቀኑ ገቢ (ብር)', 'ግብይቶች'];
+        $headers2 = ['የኢትዮጵያ ቀን', 'ግሪጎሪያን ቀን', 'ምርት (Product)', 'የትላንት ቀሪ (Opening)', 'የዛሬ ስቶክ ገቢ (Stock In)', 'ጠቅላላ የነበረ (Available)', 'የተሸጠ ብዛት (Sold)', 'ተመላሽ/ማስተካከያ (Returns/Adjust)', 'የቀኑ ቀሪ (Closing)', 'የቀኑ ገቢ (ብር)', 'ግብይቶች'];
         foreach ($headers2 as $i => $label) {
             $sheet2->setCellValue([$i + 1, $nextRow2], $label);
         }
@@ -500,11 +501,12 @@ if ($export === 'excel' && $has_run) {
                 $sheet2->setCellValue([5, $r2], (float)$drow['stock_in']);
                 $sheet2->setCellValue([6, $r2], (float)$drow['available']);
                 $sheet2->setCellValue([7, $r2], (float)$drow['sold']);
-                $sheet2->setCellValue([8, $r2], (float)$drow['closing']);
-                $sheet2->setCellValue([9, $r2], (float)$drow['revenue']);
-                $sheet2->setCellValue([10, $r2], (int)$drow['tx_count']);
+                $sheet2->setCellValue([8, $r2], (float)($drow['other'] ?? 0));
+                $sheet2->setCellValue([9, $r2], (float)$drow['closing']);
+                $sheet2->setCellValue([10, $r2], (float)$drow['revenue']);
+                $sheet2->setCellValue([11, $r2], (int)$drow['tx_count']);
 
-                for ($ci = 4; $ci <= 9; $ci++) {
+                for ($ci = 4; $ci <= 10; $ci++) {
                     $sheet2->getStyle([$ci, $r2])->getNumberFormat()->setFormatCode('#,##0.00');
                 }
                 styleExcelDataRow($sheet2, $r2, $colCount2, ($r2 % 2 === 0));
@@ -1296,7 +1298,7 @@ table.report-table tr:hover td { background: #e2e8f0; }
             <h2>
                 <i class="fas fa-boxes-packing" style="color:var(--accent-gold);"></i> 
                 የዕለት ክምችት እና ሽያጭ ሙሉ ፍሰት / Daily Stock &amp; Sales Flow 
-                <span style="font-size:12px;color:var(--muted);font-weight:400;">(የትላንት መነሻ + ስቶክ ገቢ = ጠቅላላ ዝግጁ | ጠቅላላ ዝግጁ - የተሸጠ = የቀኑ ቀሪ)</span>
+                <span style="font-size:12px;color:var(--muted);font-weight:400;">(የትላንት መነሻ + ስቶክ ገቢ = ጠቅላላ ዝግጁ | ጠቅላላ ዝግጁ - የተሸጠ + ተመላሽ/ማስተካከያ = የቀኑ ቀሪ)</span>
             </h2>
 
             <div class="flow-header-bar no-print">
@@ -1352,6 +1354,7 @@ table.report-table tr:hover td { background: #e2e8f0; }
                                 <th style="text-align:right;">📥 የዛሬ ስቶክ ገቢ (+)<br>Stock In</th>
                                 <th style="text-align:right;">📦 ጠቅላላ የነበረ (=)<br>Total Available</th>
                                 <th style="text-align:right;">📤 የተሸጠ ብዛት (-)<br>Sold Qty</th>
+                                <th style="text-align:right;">↩️ ተመላሽ/ማስተካከያ<br>Returns/Adjust</th>
                                 <th style="text-align:right;">⚖️ የቀኑ ቀሪ ስቶክ (=)<br>Closing Stock</th>
                                 <th style="text-align:right;">💰 የቀኑ ገቢ (ብር)<br>Daily Revenue</th>
                                 <th style="text-align:center;">ግብይቶች<br>Tx</th>
@@ -1391,6 +1394,13 @@ table.report-table tr:hover td { background: #e2e8f0; }
                                         <span style="color:var(--muted);">-</span>
                                     <?php endif; ?>
                                 </td>
+                                <td style="text-align:right;">
+                                    <?php if (($drow['other'] ?? 0) != 0): ?>
+                                        <span class="badge-flow <?php echo $drow['other'] > 0 ? 'badge-in' : 'badge-sold'; ?>"><?php echo ($drow['other'] > 0 ? '+' : '') . number_format($drow['other'], 2); ?></span>
+                                    <?php else: ?>
+                                        <span style="color:var(--muted);">-</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td style="text-align:right;"><span class="badge-flow badge-close"><?php echo number_format($drow['closing'], 2); ?></span></td>
                                 <td style="text-align:right;font-weight:700;color:var(--primary);"><?php echo number_format($drow['revenue'], 2); ?></td>
                                 <td style="text-align:center;"><?php echo $drow['tx_count'] > 0 ? $drow['tx_count'] : '<span style="color:var(--muted);">-</span>'; ?></td>
@@ -1404,6 +1414,7 @@ table.report-table tr:hover td { background: #e2e8f0; }
                                 <td style="text-align:right;"><?php echo number_format($pdata['total_in'], 2); ?></td>
                                 <td style="text-align:right;">—</td>
                                 <td style="text-align:right;"><?php echo number_format($pdata['total_sold'], 2); ?></td>
+                                <td style="text-align:right;"><?php echo number_format($pdata['total_other'] ?? 0, 2); ?></td>
                                 <td style="text-align:right;"><?php echo number_format($pdata['end_balance'], 2); ?></td>
                                 <td style="text-align:right;"><?php echo number_format($pdata['total_rev'], 2); ?></td>
                                 <td style="text-align:center;"><?php echo $pdata['total_tx']; ?></td>

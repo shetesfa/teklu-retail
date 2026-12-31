@@ -1,5 +1,5 @@
 /**
- * ALELTU POS — Outbox & Queue Manager
+ * TEKLU RETAIL — Outbox & Queue Manager
  * Maintains local outbox durability and handles status progression.
  */
 
@@ -18,13 +18,13 @@ class OutboxManager {
     }
 
     async enqueueSaleEvent(saleData) {
-        if (!window.aleltuDB) return null;
-        return await window.aleltuDB.performLocalSale(saleData);
+        if (!window.tekluDB) return null;
+        return await window.tekluDB.performLocalSale(saleData);
     }
 
     async getNextEventsToSync() {
-        if (!window.aleltuDB) return [];
-        const pendingEvents = await window.aleltuDB.getPendingOutbox();
+        if (!window.tekluDB) return [];
+        const pendingEvents = await window.tekluDB.getPendingOutbox();
         const now = new Date();
 
         return pendingEvents.filter(event => {
@@ -34,13 +34,13 @@ class OutboxManager {
     }
 
     async recordSyncSuccess(eventUUID, saleUUID) {
-        if (!window.aleltuDB) return;
-        await window.aleltuDB.markEventSynced(eventUUID, saleUUID);
+        if (!window.tekluDB) return;
+        await window.tekluDB.markEventSynced(eventUUID, saleUUID);
     }
 
     async recordSyncFailure(eventUUID, errorCode, errorMessage) {
-        if (!window.aleltuDB) return;
-        await window.aleltuDB.markEventFailed(eventUUID, errorCode, errorMessage);
+        if (!window.tekluDB) return;
+        await window.tekluDB.markEventFailed(eventUUID, errorCode, errorMessage);
     }
 }
 

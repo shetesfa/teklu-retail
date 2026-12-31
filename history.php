@@ -440,7 +440,7 @@ if ($is_ajax) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image/icon.png">
-    <title>የሽያጭ ታሪክ - አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</title>
+    <title>የሽያጭ ታሪክ - ተክሉ ሪቴል</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
@@ -1038,7 +1038,7 @@ if ($is_ajax) {
             .catch(error => {
                 console.error('Error:', error);
                 // Fallback to IndexedDB / offline transactions if online network fails
-                if (window.aleltuDB && typeof window.aleltuDB.getProducts === 'function') {
+                if (window.tekluDB && typeof window.tekluDB.getProducts === 'function') {
                     loadOfflineHistory();
                 } else {
                     container.innerHTML = `<div class="no-data"><i class="fas fa-exclamation-triangle"></i><h3>Connection Error</h3><p>Failed to load transactions. Please try again.</p></div>`;
@@ -1049,11 +1049,11 @@ if ($is_ajax) {
     async function loadOfflineHistory() {
         const container = document.getElementById('transactionsContainer');
         try {
-            if (!window.aleltuDB || !window.aleltuDB.db) {
+            if (!window.tekluDB || !window.tekluDB.db) {
                 container.innerHTML = `<div class="no-data"><i class="fas fa-wifi"></i><h3>Connection Error</h3><p>Failed to load transactions. Please try again.</p></div>`;
                 return;
             }
-            const tx = window.aleltuDB.db.transaction(['sales'], 'readonly');
+            const tx = window.tekluDB.db.transaction(['sales'], 'readonly');
             const req = tx.objectStore('sales').getAll();
             req.onsuccess = () => {
                 const sales = req.result || [];
@@ -1281,7 +1281,7 @@ if ($is_ajax) {
                     content.innerHTML = `
                         <div class="receipt-container">
                             <div class="receipt-header">
-                                <div class="title">አሌልቱ ጅምላ እና ችርቻሮ መሸጫ</div>
+                                <div class="title">ተክሉ ሪቴል</div>
                                 <div class="subtitle">ጅምላ እና ችርቻሮ ንግድ</div>
                                 <div class="address">Addis Ababa, Ethiopia</div>
                                 <div class="address">Phone: +251 996089048</div>

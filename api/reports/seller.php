@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU — Seller Analytics Report
+ * TEKLU RETAIL — Seller Analytics Report
  * GET /api/reports/seller.php?branch_id=&date_from=&date_to=
  */
 declare(strict_types=1);

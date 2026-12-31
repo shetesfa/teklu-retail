@@ -1,6 +1,6 @@
 <?php
 /**
- * ALELTU — Business Alerts Engine
+ * TEKLU RETAIL — Business Alerts Engine
  * GET /api/reports/alerts.php
  * Returns active business alerts: low stock, sync queue, device offline, conflicts.
  */
