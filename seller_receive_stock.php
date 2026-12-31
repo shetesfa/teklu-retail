@@ -436,7 +436,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
                     package_type = ?,
                     last_updated = NOW()
                 WHERE id = ? LIMIT 1");
-            mysqli_stmt_bind_param($upd_stmt, 'dsddddddsdi',
+            mysqli_stmt_bind_param($upd_stmt, 'dsddddddiisi',
                 $total_pieces, $unit, $buy_money, $buy_money, $retail_price, $retail_price, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $package_type, $existing_id);
             if (!mysqli_stmt_execute($upd_stmt)) {
                 mysqli_stmt_close($upd_stmt);
@@ -474,7 +474,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
                     last_edited_by = ?,
                     last_edited_at = NOW()
                 WHERE id = ?");
-            mysqli_stmt_bind_param($p_upd, 'ddddddssi',
+            mysqli_stmt_bind_param($p_upd, 'ddddddiissi',
                 $retail_price, $retail_price, $buy_money, $buy_money, $wholesale_price, $wholesale_price, $pieces_per_carton, $pieces_per_carton, $unit, $user_name, $pid);
             if (!mysqli_stmt_execute($p_upd)) {
                 mysqli_stmt_close($p_upd);
