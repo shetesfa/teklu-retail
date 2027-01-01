@@ -159,6 +159,48 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
     }
 }
 
+// ========== HANDLE PRODUCT DELETE (admin only, zero stock only) ==========
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_product'])) {
+    try {
+        if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
+            throw new Exception('Invalid request.');
+        }
+        if (!in_array($user_role, ['admin', 'super_admin'], true)) {
+            throw new Exception('Only admin can delete a product.');
+        }
+        $del_id = intval($_POST['product_id'] ?? 0);
+        $chk = mysqli_prepare($conn, "SELECT p.name, COALESCE(SUM(si.current_stock),0) AS stock
+            FROM products p LEFT JOIN seller_inventory si ON si.item_name = p.name AND si.branch_id = ?
+            WHERE p.id = ? AND p.branch_id = ? GROUP BY p.name LIMIT 1");
+        mysqli_stmt_bind_param($chk, 'iii', $branch_id, $del_id, $branch_id);
+        mysqli_stmt_execute($chk);
+        $del_row = mysqli_fetch_assoc(mysqli_stmt_get_result($chk));
+        mysqli_stmt_close($chk);
+        if (!$del_row) {
+            $_SESSION['error'] = "ምርቱ አልተገኘም!";
+        } elseif (floatval($del_row['stock']) > 0) {
+            $_SESSION['error'] = "ስቶክ ያለበት ምርት መሰረዝ አይቻልም (" . $del_row['stock'] . " ፍሬ አለ)። መጀመሪያ ስቶኩን ጨርስ።";
+        } else {
+            mysqli_begin_transaction($conn);
+            $d1 = mysqli_prepare($conn, "UPDATE products SET is_active = 0 WHERE id = ? AND branch_id = ?");
+            mysqli_stmt_bind_param($d1, 'ii', $del_id, $branch_id);
+            if (!mysqli_stmt_execute($d1)) { mysqli_stmt_close($d1); throw new Exception('Delete failed.'); }
+            mysqli_stmt_close($d1);
+            $d2 = mysqli_prepare($conn, "DELETE FROM seller_inventory WHERE item_name = ? AND branch_id = ?");
+            mysqli_stmt_bind_param($d2, 'si', $del_row['name'], $branch_id);
+            if (!mysqli_stmt_execute($d2)) { mysqli_stmt_close($d2); throw new Exception('Delete failed.'); }
+            mysqli_stmt_close($d2);
+            mysqli_commit($conn);
+            $_SESSION['success'] = "ምርቱ ተሰርዟል: " . $del_row['name'];
+        }
+    } catch (Exception $e) {
+        @mysqli_rollback($conn);
+        $_SESSION['error'] = $e->getMessage();
+    }
+    header("Location: " . $_SERVER['PHP_SELF'] . "?branch_id=" . $branch_id);
+    exit();
+}
+
 // ========== HANDLE ITEM EDIT ==========
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['edit_item'])) {
     try {
@@ -1529,7 +1571,7 @@ if (isset($_SESSION['error'])) {
                 if (count($products_data) > 0):
                     foreach($products_data as $product): 
                         $stock_class = 'stock-available';
-                        $stock_text = number_format($product['current_stock'], 1) . ' ' . ($product['unit'] ?? 'pcs');
+                        $stock_text = number_format($product['current_stock'], 0) . ' ፍሬ';
                         $is_out_of_stock = false;
                         
                         if ($product['current_stock'] <= 0) {
@@ -2426,6 +2468,9 @@ if (isset($_SESSION['error'])) {
                         </div>
                     </div>
                     <div class="edit-modal-footer">
+                        <button class="edit-modal-btn" style="background:#dc2626;color:#fff;" onclick="confirmDeleteProduct(${id}, '${escapeHtml(currentName)}')">
+                            <i class="fas fa-trash"></i> ምርቱን ሰርዝ
+                        </button>
                         <button class="edit-modal-btn edit-modal-btn-cancel" onclick="closeEditModal()">
                             <i class="fas fa-times"></i> ሰርዝ
                         </button>
@@ -2446,6 +2491,20 @@ if (isset($_SESSION['error'])) {
         if (modal) modal.remove();
     }
     
+    function confirmDeleteProduct(id, name) {
+        if (!confirm('ምርቱን መሰረዝ ይፈልጋሉ?\n\nምርት: ' + name + '\nስቶክ 0 ሲሆን ብቻ ይሰረዛል።')) return;
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.style.display = 'none';
+        form.innerHTML = `
+            <input type="hidden" name="product_id" value="${id}">
+            <input type="hidden" name="delete_product" value="1">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES); ?>">
+        `;
+        document.body.appendChild(form);
+        form.submit();
+    }
+
     function confirmEdit(id, oldName, oldPrice) {
         const newName = document.getElementById('editProductName').value.trim();
         const newPrice = parseFloat(document.getElementById('editProductPrice').value);

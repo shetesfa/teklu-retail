@@ -116,10 +116,8 @@ function getCurrentBranchName($conn, $branch_id) {
         unset($_SESSION['branch_name'], $_SESSION['selected_branch_name'], $_SESSION['current_branch_name'], $_SESSION['_branch_cache'], $_SESSION['_all_branches']);
     }
     
-    // Session cache check
-    if (isset($_SESSION['branch_name'], $_SESSION['branch_id']) && $_SESSION['branch_id'] == $branch_id) {
-        return $_SESSION['branch_name'];
-    }
+    // No session-cache return: single branch, one cheap query, and a
+    // renamed shop must show immediately without logout/login.
     
     $stmt = mysqli_prepare($conn, "SELECT place_name FROM places WHERE id = ?");
     if ($stmt) {

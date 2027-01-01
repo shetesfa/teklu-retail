@@ -477,7 +477,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#4f46e5">
     <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
-    <title>የስቶክ ገቢ እና እንቅስቃሴ ሪፖርት - አለልቱ ፖስ</title>
+    <title>የስቶክ ገቢ እና እንቅስቃሴ ሪፖርት - ተክሉ ሪቴል</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
