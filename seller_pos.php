@@ -2492,7 +2492,32 @@ if (isset($_SESSION['error'])) {
     }
     
     function confirmDeleteProduct(id, name) {
-        if (!confirm('ምርቱን መሰረዝ ይፈልጋሉ?\n\nምርት: ' + name + '\nስቶክ 0 ሲሆን ብቻ ይሰረዛል።')) return;
+        const existing = document.getElementById('deleteModalOverlay');
+        if (existing) existing.remove();
+        const html = `
+            <div id="deleteModalOverlay" class="edit-modal-overlay">
+                <div class="edit-modal-container" style="max-width: 420px;">
+                    <div class="edit-modal-header">
+                        <h3><i class="fas fa-trash"></i> ምርቱን መሰረዝ</h3>
+                        <button class="edit-modal-close" onclick="document.getElementById('deleteModalOverlay').remove()">×</button>
+                    </div>
+                    <div class="edit-modal-body">
+                        <p style="font-size:15px;">ምርቱን መሰረዝ ይፈልጋሉ?</p>
+                        <p><strong>${escapeHtml(name)}</strong></p>
+                        <p style="color:#666;font-size:13px;">ስቶክ 0 ሲሆን ብቻ ይሰረዛል።</p>
+                    </div>
+                    <div class="edit-modal-footer">
+                        <button class="edit-modal-btn edit-modal-btn-cancel" onclick="document.getElementById('deleteModalOverlay').remove()">ተው</button>
+                        <button class="edit-modal-btn" style="background:#dc2626;color:#fff;" onclick="submitDeleteProduct(${id})">
+                            <i class="fas fa-trash"></i> አዎ፣ ሰርዝ
+                        </button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+    }
+
+    function submitDeleteProduct(id) {
         const form = document.createElement('form');
         form.method = 'POST';
         form.style.display = 'none';
