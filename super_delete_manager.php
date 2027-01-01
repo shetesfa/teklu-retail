@@ -3,7 +3,7 @@ session_start();
 require_once 'config.php';
 
 // ---- Auth: super_admin ONLY ----
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'super_admin') {
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['admin','super_admin'], true)) {
     header("Location: index.php");
     exit();
 }
@@ -17,7 +17,7 @@ if (empty($_SESSION['delete_csrf_token'])) {
 $branch_id_filter = 0; // Single-branch system: always all (the one) branches.
 
 $tab       = $_GET['tab'] ?? 'transactions';
-$allowed_tabs = ['transactions', 'stock_logs', 'product_returns', 'withdrawals'];
+$allowed_tabs = ['transactions', 'stock_logs', 'withdrawals'];
 if (!in_array($tab, $allowed_tabs, true)) $tab = 'transactions';
 
 $search    = trim($_GET['search'] ?? '');
@@ -302,7 +302,6 @@ tr:hover { background:#fff8f8; }
     <div class="tabs">
         <a class="<?php echo $tab==='transactions'?'active':''; ?>" href="?<?php echo buildQueryString(['tab'=>'transactions','page'=>1]); ?>"><i class="fas fa-receipt"></i> Transactions</a>
         <a class="<?php echo $tab==='stock_logs'?'active':''; ?>" href="?<?php echo buildQueryString(['tab'=>'stock_logs','page'=>1]); ?>"><i class="fas fa-boxes-stacked"></i> Stock Logs</a>
-        <a class="<?php echo $tab==='product_returns'?'active':''; ?>" href="?<?php echo buildQueryString(['tab'=>'product_returns','page'=>1]); ?>"><i class="fas fa-rotate-left"></i> Product Returns</a>
         <a class="<?php echo $tab==='withdrawals'?'active':''; ?>" href="?<?php echo buildQueryString(['tab'=>'withdrawals','page'=>1]); ?>"><i class="fas fa-money-bill-wave"></i> Withdrawals</a>
     </div>
 

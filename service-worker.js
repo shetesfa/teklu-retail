@@ -9,8 +9,8 @@
 //   • API/POST       → Network-Only (never cached; queued by OfflineJsBridge)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION  = 'teklu-retail-v14';
-const DYNAMIC_CACHE  = 'teklu-dynamic-v14';
+const CACHE_VERSION  = 'teklu-retail-v15';
+const DYNAMIC_CACHE  = 'teklu-dynamic-v15';
 
 // PHP pages to pre-cache on install
 const PHP_PAGES = [
@@ -26,7 +26,6 @@ const PHP_PAGES = [
   './manage_users.php',
   './register_user.php',
   './seller_receive_stock.php',
-  './boss_receive.php',
   './change_password.php',
   './conflict_center.php',
   './seller_notifications.php',

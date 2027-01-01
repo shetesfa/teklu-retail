@@ -1673,9 +1673,6 @@ if (isset($_SESSION['error'])) {
             <button class="footer-btn" onclick="window.location.href='history.php'"><i class="fas fa-history"></i> የተሸጠውን ለማየት</button>
             <button class="footer-btn" onclick="window.location.href='edit_history.php'"><i class="fas fa-edit"></i> የተሻሻለውን እቃ ለማየት</button>
             <button class="footer-btn" onclick="window.location.href='seller_receive_stock.php'"><i class="fas fa-truck-loading"></i> የገባ እቃ ለመጻፍ</button>
-     
-            <!-- <button class="footer-btn" onclick="window.location.href='boss_receive.php'"><i class="fas fa-user-tie"></i> ለባለቤት ገንዘብ</button> -->
-            <a href="return_page.php" class="footer-btn"><i class="fas fa-undo-alt"></i> እቃ ለመመለስ</a>
         </div>
     </div>
 

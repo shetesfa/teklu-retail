@@ -1089,9 +1089,9 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
                     <i class="fas fa-boxes"></i>
                     <h3>ክምችት ማየት</h3>
                 </a>
-                <a href="excel_all_in_one.php" class="action-card">
-                    <i class="fas fa-boxes"></i>
-                    <h3>መዝገብ መጻፊያ</h3>
+                <a href="super_delete_manager.php" class="action-card">
+                    <i class="fas fa-trash-alt"></i>
+                    <h3>መሰረዣ</h3>
                 </a>
                 <a href="admin_dashboard_new.php" class="action-card">
                     <i class="fas fa-undo-alt"></i>
