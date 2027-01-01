@@ -90,7 +90,7 @@ try {
     }
     
 } catch(PDOException $e) {
-    die("Database error: " . $e->getMessage());
+    error_log("Excel DB error: " . $e->getMessage()); die("⚠️ የዳታቤዝ ስህተት። እባክዎ እንደገና ይሞክሩ።");
 }
 
 // ========== CACHED PROFIT CALCULATION ==========
@@ -808,7 +808,7 @@ foreach ($data as $d) {
 <body>
     <div class="header">
         <h1>
-            <i class="fas fa-table"></i> ተክሉ ሪቴል - Excel ሰንጠረዥ
+            <i class="fas fa-table"></i> ተክሉ ጅምላና ችርቻሮ መሸጫ - Excel ሰንጠረዥ
             <span class="branch-badge"><i class="fas fa-store"></i> <?php echo htmlspecialchars($branch_name); ?></span>
             <span class="role-badge"><?php echo ($user_role == 'super_admin') ? 'ሱፐር አድሚን' : 'አድሚን'; ?></span>
         </h1>
@@ -861,7 +861,7 @@ foreach ($data as $d) {
                 <i class="fas fa-envelope"></i> 
                 ከ: <?php echo htmlspecialchars($message['from_user_name']); ?>
                 <?php if ($user_role == 'super_admin'): ?>
-                <span style="margin-left: 10px;">ለ: <?php echo htmlspecialchars($message['branch_name'] ?? 'ቅርንጫፍ'); ?></span>
+                <span style="margin-left: 10px;">ለ: <?php echo htmlspecialchars($message['branch_name'] ?? 'ሱቅ'); ?></span>
                 <?php endif; ?>
             </div>
             <div class="message-text"><?php echo nl2br(htmlspecialchars($message['message'])); ?></div>
@@ -959,7 +959,7 @@ foreach ($data as $d) {
     <div class="status-bar">
         <span id="status">ዝግጁ</span>
         <span id="currentCell">A1</span>
-        <span>ቅርንጫፍ: <?php echo htmlspecialchars($branch_name); ?></span>
+        <span>ሱቅ: <?php echo htmlspecialchars($branch_name); ?></span>
         <span><?php echo $filled_rows; ?>/2000 ረድፎች ተሞልተዋል</span>
     </div>
     

@@ -1273,7 +1273,7 @@ $current_gregorian_date = date('F j, Y');
         <!-- Footer -->
         <div class="time-note">
             <i class="fas fa-clock"></i> ሁሉም ሰዓቶች በግሪጎሪያን 12 ሰዓት ቅርጸት ይታያሉ | 
-            <i class="fas fa-store"></i> ቅርንጫፍ: <?php echo htmlspecialchars($current_branch_name); ?> |
+            <i class="fas fa-store"></i> ሱቅ: <?php echo htmlspecialchars($current_branch_name); ?> |
             <i class="fas fa-user"></i> ተጠቃሚ: <?php echo htmlspecialchars($admin_name); ?>
         </div>
     </div>

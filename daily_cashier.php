@@ -19,7 +19,7 @@ set_time_limit(120); // prevent 504 timeout
 date_default_timezone_set('Africa/Addis_Ababa');
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 }
 
 // ===== FIX: Force MySQL to use Ethiopia timezone =====
@@ -702,7 +702,7 @@ if(mysqli_num_rows($all_withdrawals_list_query) > 0) {
                 <div class="export-logo-preview">
                     <img src="image/photo_2026-01-12_07-44-10.jpg" alt="Logo" id="previewLogo" 
                          onerror="this.src='image/icon.png'; this.onerror=null;">
-                    <span>ተክሉ ሪቴል</span>
+                    <span>ተክሉ ጅምላና ችርቻሮ መሸጫ</span>
                 </div>
                 
                 <div class="export-date-section">

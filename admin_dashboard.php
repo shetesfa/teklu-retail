@@ -117,7 +117,7 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image\photo_2026-01-12_07-44-10.jpg">
-    <title>አስተዳዳሪ ዳሽቦርድ - ተክሉ ሪቴል</title>
+    <title>አስተዳዳሪ ዳሽቦርድ - ተክሉ ጅምላና ችርቻሮ መሸጫ</title>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -924,7 +924,7 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
         <!-- Welcome Box -->
         <div class="welcome-box" style="text-align: center; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #06b6d4 100%); box-shadow: 0 10px 25px rgba(79,70,229,0.35);">
             <h1>እንኳን ደህና መጣችሁ <?php echo htmlspecialchars($_SESSION['full_name'] ?? ''); ?></h1>
-            <p>የተክሉ ሪቴል መቆጣጠሪያ - <i class="fas fa-store"></i> <?php echo htmlspecialchars($current_branch_name); ?></p>
+            <p>የተክሉ ጅምላና ችርቻሮ መሸጫ መቆጣጠሪያ - <i class="fas fa-store"></i> <?php echo htmlspecialchars($current_branch_name); ?></p>
         </div>
         
         <!-- Statistics -->

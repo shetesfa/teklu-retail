@@ -325,7 +325,7 @@ width: 100%;
   </div>
                 <div class="branch-details">
                     <h2><?php echo htmlspecialchars($current_branch_name); ?></h2>
-                    <p><i class="fas fa-map-marker-alt"></i> ቅርንጫፍ ኮድ: <?php echo $current_branch_id; ?></p>
+                    <p><i class="fas fa-map-marker-alt"></i> </p>
                 </div>
             </div>
             <div class="user-role-badge">
@@ -373,12 +373,12 @@ width: 100%;
                     
                     <!-- Branch Display (single branch) -->
                     <div class="form-group">
-                        <label><i class="fas fa-store"></i> የሚመዘገብበት ቅርንጫፍ</label>
+                        <label><i class="fas fa-store"></i> ሱቅ</label>
                             <div class="branch-display">
                                 <i class="fas fa-store" style="color:#667eea;font-size:18px;"></i>
                                 <div class="branch-display-info">
                                     <div class="branch-display-name"><?php echo htmlspecialchars($current_branch_name); ?></div>
-                                    <div class="branch-display-id">ቅርንጫፍ ኮድ: <?php echo $current_branch_id; ?></div>
+                                    <div class="branch-display-id"></div>
                                 </div>
                             </div>
                             <input type="hidden" name="branch_id" id="branchSelect" value="<?php echo $current_branch_id; ?>">
@@ -444,7 +444,7 @@ width: 100%;
             
             if (branchSelect && branchSelect.value === '') {
                 e.preventDefault();
-                alert('እባክዎ ቅርንጫፍ ይምረጡ!');
+                alert('እባክዎ እንደገና ይሞክሩ!');
                 return false;
             }
         });

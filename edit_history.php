@@ -5,7 +5,7 @@ require_once 'config.php';
 // Set Ethiopian timezone
 date_default_timezone_set('Africa/Addis_Ababa');
 
-if (!$conn) die("Connection failed");
+if (!$conn) die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -669,7 +669,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                 </div>
                 <div class="branch-details">
                     <h2><?php echo htmlspecialchars($current_branch_name); ?></h2>
-                    <p><i class="fas fa-map-marker-alt"></i> ቅርንጫፍ ኮድ: <?php echo $current_branch_id; ?></p>
+                    <p><i class="fas fa-map-marker-alt"></i> </p>
                 </div>
             </div>
             <div class="user-info">
@@ -736,7 +736,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                         <div class="empty-state">
                             <i class="far fa-clipboard"></i>
                             <h3>ምንም ማስተካከያ አልተገኘም</h3>
-                            <p>በዚህ ቅርንጫፍ ውስጥ እስካሁን ምንም ማስተካከያ አልተደረገም</p>
+                            <p>በሱቁ ውስጥ እስካሁን ምንም ማስተካከያ አልተደረገም</p>
                         </div>
                     </td></tr>';
                 }
@@ -807,8 +807,8 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
         
         <!-- Branch Info Footer -->
         <div style="margin-top: 20px; text-align: center; color: rgba(255,255,255,0.7); font-size: 13px;">
-            <i class="fas fa-store"></i> ቅርንጫፍ: <?php echo htmlspecialchars($current_branch_name); ?> | 
-            <i class="fas fa-history"></i> የዚህ ቅርንጫፍ ታሪክ ብቻ እየታየ ነው | 
+            <i class="fas fa-store"></i> ሱቅ: <?php echo htmlspecialchars($current_branch_name); ?> | 
+            <i class="fas fa-history"></i> የሱቁ ታሪክ ብቻ እየታየ ነው | 
             <i class="fas fa-clock"></i> ሰዓቶች በ12-ሰዓት ግሪጎሪያን ቅርጸት
         </div>
     </div>

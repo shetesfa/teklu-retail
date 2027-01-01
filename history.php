@@ -9,7 +9,7 @@ header("Pragma: no-cache");
 require_once 'config.php';
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 }
 
 // Check if user is logged in
@@ -27,14 +27,14 @@ $branch_name = getCurrentBranchName($conn, $branch_id);
 
 // Validate branch access - for non-superadmin, branch_id must be > 0
 if ($user_role != 'super_admin' && ($branch_id <= 0 || $branch_id === null)) {
-    die("ERROR: No branch assigned to your account. Please contact administrator.");
+    die("⚠️ ሱቁ አልተገኘም። እባክዎ አስተዳዳሪውን ያነጋግሩ።");
 }
 
 // If super admin has no branch selected, show error
 if ($user_role == 'super_admin' && ($branch_id <= 0 || $branch_id === null)) {
     echo "<!DOCTYPE html><html><head><title>Select Branch</title><style>body{font-family:Arial;text-align:center;padding:50px;}</style></head><body>";
-    echo "<h2>⚠️ እባክዎ ቅርንጫፍ ይምረጡ</h2>";
-    echo "<p>ሪፖርት ለማየት ከላይ ባለው ቅርንጫፍ መራጫ ቅርንጫፍ ይምረጡ።</p>";
+    echo "<h2>⚠️ ሱቁ አልተገኘም</h2>";
+    echo "<p>እባክዎ እንደገና ይግቡ ወይም አስተዳዳሪውን ያነጋግሩ።</p>";
     echo "<a href='super_admin.php' style='display:inline-block;margin-top:20px;padding:10px 20px;background:#3498db;color:white;text-decoration:none;border-radius:5px;'>ወደ ዳሽቦርድ ተመለስ</a>";
     echo "</body></html>";
     exit();
@@ -440,7 +440,7 @@ if ($is_ajax) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/jpg" href="image/icon.png">
-    <title>የሽያጭ ታሪክ - ተክሉ ሪቴል</title>
+    <title>የሽያጭ ታሪክ - ተክሉ ጅምላና ችርቻሮ መሸጫ</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="assets/css/modern-theme.css">
@@ -1281,7 +1281,7 @@ if ($is_ajax) {
                     content.innerHTML = `
                         <div class="receipt-container">
                             <div class="receipt-header">
-                                <div class="title">ተክሉ ሪቴል</div>
+                                <div class="title">ተክሉ ጅምላና ችርቻሮ መሸጫ</div>
                                 <div class="subtitle">ጅምላ እና ችርቻሮ ንግድ</div>
                                 <div class="address">Addis Ababa, Ethiopia</div>
                                 <div class="address">Phone: +251 996089048</div>

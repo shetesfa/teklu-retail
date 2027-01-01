@@ -111,7 +111,7 @@ if (!validateCsrfToken($_POST['csrf_token'] ?? null)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
  <link rel="icon" type="image/jpg" href="image/photo_2026-01-12_07-44-10.jpg">
-    <title>የይለፍ ቃል መቀየሪያ - ተክሉ ሪቴል</title>
+    <title>የይለፍ ቃል መቀየሪያ - ተክሉ ጅምላና ችርቻሮ መሸጫ</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
  * {

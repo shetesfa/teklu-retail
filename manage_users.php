@@ -52,7 +52,7 @@ if ($current_user_role === 'super_admin') {
             $branch_name_data = mysqli_fetch_assoc($branch_name_result);
             $current_branch_name = $branch_name_data['place_name'];
         } else {
-            $current_branch_name = 'ቅርንጫፍ ' . $current_branch_id;
+            $current_branch_name = 'ሱቅ';
         }
         mysqli_stmt_close($branch_name_stmt);
     } else {
@@ -996,7 +996,7 @@ $today_display = $today_eth['formatted'];
                         <th>ተጠቃሚ</th>
                         <th>ሚና</th>
                         <?php if ($current_user_role === 'super_admin'): ?>
-                            <th>ቅርንጫፍ</th>
+                            <th>ሱቅ</th>
                         <?php endif; ?>
                         <th>የተመዘገበበት ቀን</th>
                         <th style="text-align: center;">እርምጃዎች</th>

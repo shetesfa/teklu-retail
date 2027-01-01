@@ -42,14 +42,29 @@ $database = getenv('DB_NAME') ?: 'teklu_retail';
 
 $conn = mysqli_init();
 mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 5);
-@mysqli_real_connect($conn, $host, $user, $password, $database);
-if (!$conn || mysqli_connect_errno()) {
-    $host = 'localhost';
-    @mysqli_real_connect($conn, $host, $user, $password, $database);
-}
+@mysqli_real_connect($conn, $host, $user, $password, $database, (int)(getenv('DB_PORT') ?: 3306));
 
 if (!$conn || mysqli_connect_errno()) {
-    die("Connection failed: " . mysqli_connect_error());
+    // Never show the raw database error to staff: log it, show a clear
+    // Amharic page with a retry button. (Aleltu copy showed raw errors.)
+    error_log('DB connection failed: ' . mysqli_connect_error());
+    http_response_code(503);
+    $is_api = (strpos($_SERVER['REQUEST_URI'] ?? '', '/api/') !== false)
+        || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    if ($is_api) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።']);
+    } else {
+        echo '<!DOCTYPE html><html lang="am"><head><meta charset="UTF-8">'
+           . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+           . '<title>ተክሉ ጅምላና ችርቻሮ መሸጫ</title></head>'
+           . '<body style="font-family:sans-serif;text-align:center;padding:60px 20px;">'
+           . '<h2>⚠️ የዳታቤዝ ግንኙነት ተቋርጧል</h2>'
+           . '<p>እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ። ችግሩ ከቀጠለ አስተዳዳሪውን ያነጋግሩ።</p>'
+           . '<button onclick="location.reload()" style="padding:12px 28px;font-size:16px;border:none;border-radius:8px;background:#0f766e;color:#fff;cursor:pointer;">እንደገና ሞክር</button>'
+           . '</body></html>';
+    }
+    exit();
 }
 
 // ── ENCODING & TIMEZONE LOCK ─────────────────────────────────────────────
@@ -369,7 +384,7 @@ function renderExcelBannerReal($sheet, $reportTitle, $branchName, $dateRangeText
     // Main Title
     $sheet->mergeCells([1, $row + $bannerRows, $lastCol, $row + $bannerRows]);
     $titleCell = $sheet->getCell([1, $row + $bannerRows]);
-    $titleCell->setValue('ተክሉ ሪቴል');
+    $titleCell->setValue('ተክሉ ጅምላና ችርቻሮ መሸጫ');
     $titleCell->getStyle()->getFont()->setBold(true)->setSize(18)->getColor()->setRGB('FBBF24');
     $titleCell->getStyle()->getFill()->setFillType($Fill::FILL_SOLID)->getStartColor()->setRGB('0F172A');
     $titleCell->getStyle()->getAlignment()->setHorizontal($Alignment::HORIZONTAL_CENTER)->setVertical($Alignment::VERTICAL_CENTER);
@@ -385,7 +400,7 @@ function renderExcelBannerReal($sheet, $reportTitle, $branchName, $dateRangeText
     $sheet->getRowDimension($row + $bannerRows + 1)->setRowHeight(22);
 
     // Branch / Date Pill Badge
-    $pillText = 'ቅርንጫፍ: ' . $branchName . ($dateRangeText !== '' ? '   |   ' . $dateRangeText : '');
+    $pillText = 'ሱቅ: ' . $branchName . ($dateRangeText !== '' ? '   |   ' . $dateRangeText : '');
     $sheet->mergeCells([1, $row + $bannerRows + 2, $lastCol, $row + $bannerRows + 2]);
     $pillCell = $sheet->getCell([1, $row + $bannerRows + 2]);
     $pillCell->setValue($pillText);

@@ -375,7 +375,7 @@ $sheet->mergeCells([1, $row, $colCount, $row]);
 $sheet->setCellValue([1, $row], 'ጊዜ: ' . $period_text);
 $row++;
 $sheet->mergeCells([1, $row, $colCount, $row]);
-$sheet->setCellValue([1, $row], 'ቅርንጫፍ: ' . $current_branch_name);
+$sheet->setCellValue([1, $row], 'ሱቅ: ' . $current_branch_name);
 
 downloadExcelSpreadsheet($spreadsheet, $filename);
 

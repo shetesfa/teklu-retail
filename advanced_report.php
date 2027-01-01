@@ -146,6 +146,8 @@ $grand_cost      = 0;
 $grand_profit    = 0;
 $grand_stock_qty = 0;
 $grand_tx_count  = 0;
+$grand_wholesale_revenue = 0; // carton (ጅምላ) sales
+$grand_retail_revenue    = 0; // piece (ችርቻሮ) sales
 
 if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
     $esc_dates = array_map(function ($d) use ($conn) { return "'" . mysqli_real_escape_string($conn, $d) . "'"; }, $target_dates);
@@ -170,6 +172,8 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
                    SUM(COALESCE(ti.pieces_count, ti.quantity)) qty,
                    SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.quantity ELSE 0 END) carton_qty,
                    SUM(ti.subtotal) revenue,
+                   SUM(CASE WHEN ti.sale_type = 'carton' THEN ti.subtotal ELSE 0 END) carton_revenue,
+                   SUM(CASE WHEN ti.sale_type = 'carton' THEN 0 ELSE ti.subtotal END) piece_revenue,
                    SUM(COALESCE(ti.buy_price * COALESCE(ti.pieces_count, ti.quantity), 0)) cost,
                    SUM(COALESCE(ti.item_profit, 0)) profit,
                    COUNT(DISTINCT t.id) tx_count
@@ -211,6 +215,8 @@ if ($has_run && $current_branch_id > 0 && !empty($target_dates)) {
             $grand_sold_qty   += (float)$row['qty'];
             $grand_carton_qty += (float)$row['carton_qty'];
             $grand_revenue    += (float)$row['revenue'];
+            $grand_wholesale_revenue += (float)($row['carton_revenue'] ?? 0);
+            $grand_retail_revenue    += (float)($row['piece_revenue'] ?? 0);
             $grand_cost       += (float)$row['cost'];
             $grand_profit     += (float)$row['profit'];
             $grand_tx_count   += (int)$row['tx_count'];
@@ -1223,6 +1229,14 @@ table.report-table tr:hover td { background: #e2e8f0; }
                 <div class="stat alt">
                     <div class="num"><?php echo number_format($grand_revenue, 2); ?></div>
                     <div class="lbl">ጠቅላላ ገቢ (ብር)<br>Total Revenue</div>
+                </div>
+                <div class="stat alt">
+                    <div class="num"><?php echo number_format($grand_wholesale_revenue, 2); ?></div>
+                    <div class="lbl">የጅምላ ገቢ — ካርቶን (ብር)<br>Wholesale Revenue</div>
+                </div>
+                <div class="stat alt">
+                    <div class="num"><?php echo number_format($grand_retail_revenue, 2); ?></div>
+                    <div class="lbl">የችርቻሮ ገቢ — ፍሬ (ብር)<br>Retail Revenue</div>
                 </div>
                 <div class="stat alt2">
                     <div class="num"><?php echo number_format($grand_stock_qty, 2); ?></div>

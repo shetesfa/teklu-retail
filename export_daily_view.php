@@ -4,7 +4,7 @@ session_start();
 require_once 'config.php';
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 }
 
 // Check if user is logged in
@@ -730,7 +730,7 @@ if (isset($_GET['export_excel'])) {
     <div class="branch-header">
         <div class="branch-name">
             <i class="fas fa-store"></i> 
-            <span>ቅርንጫፍ: <?php echo htmlspecialchars($branch_name); ?></span>
+            <span>ሱቅ: <?php echo htmlspecialchars($branch_name); ?></span>
         </div>
         <div class="branch-badge">
             <i class="fas fa-calendar-day"></i> ዛሬ: <?php echo $current_ethiopian['formatted']; ?>

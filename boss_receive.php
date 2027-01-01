@@ -5,7 +5,7 @@ require_once 'config.php';
 // Set Ethiopian timezone
 date_default_timezone_set('Africa/Addis_Ababa');
 
-if (!$conn) die("Connection failed");
+if (!$conn) die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -1019,7 +1019,7 @@ $history_result = mysqli_query($conn, $history_query);
                 </div>
                 <div class="branch-details">
                     <h2><?php echo htmlspecialchars($current_branch_name); ?></h2>
-                    <p><i class="fas fa-map-marker-alt"></i> ቅርንጫፍ ኮድ: <?php echo $current_branch_id; ?></p>
+                    <p><i class="fas fa-map-marker-alt"></i> </p>
                 </div>
             </div>
             

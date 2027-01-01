@@ -7,7 +7,7 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
 if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
+    die("⚠️ የዳታቤዝ ግንኙነት ተቋርጧል። እባክዎ እንደገና ይሞክሩ።");
 }
 mysqli_set_charset($conn, "utf8mb4");
 
@@ -1185,7 +1185,7 @@ function format_gregorian_datetime_12hr($datetime) {
                 </div>
                 <div class="branch-details">
                     <h2><?php echo htmlspecialchars($branch_name); ?></h2>
-                    <p><i class="fas fa-map-marker-alt"></i> ቅርንጫፍ ኮድ: <?php echo $branch_id; ?></p>
+                    <p><i class="fas fa-map-marker-alt"></i> </p>
                 </div>
             </div>
             
