@@ -471,6 +471,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_stock'])) {
                     wholesale_price = IF(? > 0, ?, wholesale_price),
                     pieces_per_carton = IF(? > 1, ?, pieces_per_carton),
                     unit = ?,
+                    is_active = 1,
                     last_edited_by = ?,
                     last_edited_at = NOW()
                 WHERE id = ?");

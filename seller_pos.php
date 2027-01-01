@@ -114,13 +114,43 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_new_product'])) {
         if (empty($new_product_name) || $new_product_price <= 0) {
             $_SESSION['error'] = "Please enter valid product name and price!";
         } else {
-            $check_stmt = mysqli_prepare($conn, "SELECT id FROM products WHERE name = ? AND branch_id = ? LIMIT 1");
+            $check_stmt = mysqli_prepare($conn, "SELECT id, is_active FROM products WHERE name = ? AND branch_id = ? LIMIT 1");
             mysqli_stmt_bind_param($check_stmt, 'si', $new_product_name, $branch_id);
             mysqli_stmt_execute($check_stmt);
             $check_result = mysqli_stmt_get_result($check_stmt);
-            
-            if (mysqli_num_rows($check_result) > 0) {
-                $_SESSION['error'] = "Product already exists in this branch!";
+            $existing_product = mysqli_fetch_assoc($check_result);
+            mysqli_stmt_close($check_stmt);
+
+            if ($existing_product && (int)($existing_product['is_active'] ?? 1) === 1) {
+                $_SESSION['error'] = "ምርቱ አስቀድሞ አለ!";
+            } elseif ($existing_product) {
+                // Deleted earlier (is_active=0): bring it back with new prices
+                // instead of blocking the name forever.
+                mysqli_begin_transaction($conn);
+                $reactivate = mysqli_prepare($conn, "UPDATE products SET is_active = 1, unit_price = ?, buy_price = ?, wholesale_price = ?, pieces_per_carton = ?, unit = ?, last_edited_by = ?, last_edited_at = NOW() WHERE id = ?");
+                mysqli_stmt_bind_param($reactivate, 'ddddssi', $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $new_unit, $current_user, $existing_product['id']);
+                if (!mysqli_stmt_execute($reactivate)) {
+                    mysqli_stmt_close($reactivate);
+                    throw new Exception("Failed to reactivate product.");
+                }
+                mysqli_stmt_close($reactivate);
+                $inv_chk = mysqli_prepare($conn, "SELECT id FROM seller_inventory WHERE item_name = ? AND branch_id = ? LIMIT 1");
+                mysqli_stmt_bind_param($inv_chk, 'si', $new_product_name, $branch_id);
+                mysqli_stmt_execute($inv_chk);
+                $inv_exists = mysqli_num_rows(mysqli_stmt_get_result($inv_chk)) > 0;
+                mysqli_stmt_close($inv_chk);
+                if (!$inv_exists) {
+                    $package_type = ($new_pieces_per_carton > 1) ? 'carton' : 'pcs';
+                    $insert_inventory = mysqli_prepare($conn, "INSERT INTO seller_inventory (seller_id, item_name, current_stock, unit, price, buy_money, wholesale_price, pieces_per_carton, package_type, branch_id) VALUES (0, ?, 0, ?, ?, ?, ?, ?, ?, ?)");
+                    mysqli_stmt_bind_param($insert_inventory, 'ssddddsi', $new_product_name, $new_unit, $new_product_price, $new_buy_price, $new_wholesale_price, $new_pieces_per_carton, $package_type, $branch_id);
+                    if (!mysqli_stmt_execute($insert_inventory)) {
+                        mysqli_stmt_close($insert_inventory);
+                        throw new Exception("Failed to insert inventory.");
+                    }
+                    mysqli_stmt_close($insert_inventory);
+                }
+                mysqli_commit($conn);
+                $_SESSION['success'] = "ምርቱ ተመልሷል!";
             } else {
                 // Products + inventory must be written together: if the
                 // inventory insert fails, the product must not stay alone
