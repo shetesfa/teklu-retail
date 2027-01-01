@@ -1595,7 +1595,7 @@ if (isset($_SESSION['error'])) {
         </div>
         
         <div class="right-sidebar" id="rightSidebar">
-            <h2><i class="fas fa-store"></i> በቅርንጫፉ ያሉ ምርቶች (<?php echo count($products_data); ?>)</h2>
+            <h2><i class="fas fa-store"></i> በሱቁ ያሉ ምርቶች (<?php echo count($products_data); ?>)</h2>
             <div class="products-container" id="products-container">
                 <?php 
                 if (count($products_data) > 0):
@@ -2356,7 +2356,7 @@ if (isset($_SESSION['error'])) {
         
         products.forEach(p => {
             let sc = p.current_stock <= 0 ? 'stock-out' : (p.current_stock <= 2 ? 'stock-critical' : (p.current_stock <= 5 ? 'stock-low' : 'stock-available'));
-            let st = p.current_stock <= 0 ? 'ተሽጦ አልቋል' : p.current_stock.toFixed(1) + ' ' + (p.unit || 'pcs');
+            let st = p.current_stock <= 0 ? 'ተሽጦ አልቋል' : p.current_stock.toFixed(0) + ' ፍሬ';
             let isOutOfStock = p.current_stock <= 0;
             
             let btn = document.createElement('div'); 
@@ -2405,7 +2405,7 @@ if (isset($_SESSION['error'])) {
         
         const rightHeader = document.querySelector('.right-sidebar h2');
         if (rightHeader) {
-            rightHeader.innerHTML = `<i class="fas fa-store"></i> በቅርንጫፉ ያሉ ምርቶች (${products.length})`;
+            rightHeader.innerHTML = `<i class="fas fa-store"></i> በሱቁ ያሉ ምርቶች (${products.length})`;
         }
     }
 

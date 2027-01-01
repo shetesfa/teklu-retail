@@ -1184,7 +1184,7 @@ if ($bwd) { while ($row = mysqli_fetch_assoc($bwd)) { $balance_recent_withdrawal
                     </div>
                 </div>
                 <div style="background:white;padding:10px;border-radius:5px;">
-                    <small style="color:#7f8c8d;">Current Branch</small>
+                    <small style="color:#7f8c8d;">ሱቅ</small>
                     <div style="color:#9b59b6;font-weight:bold;"><?php echo htmlspecialchars($current_branch_name); ?></div>
                 </div>
                 <div style="background:white;padding:10px;border-radius:5px;">
